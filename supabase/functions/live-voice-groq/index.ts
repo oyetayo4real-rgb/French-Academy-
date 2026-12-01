@@ -188,7 +188,7 @@ export function createGroqVoiceHandler(overrides: GroqDependencies = {}) {
     if (!tutor.ok || typeof answer.text !== "string") {
       let providerDiagnostics: Record<string, unknown> = {};
       try {
-        const health = await fetchImpl(supabaseUrl.replace(/\\/$/, "") + "/functions/v1/tutor-v2", {
+        const health = await fetchImpl(supabaseUrl.replace(/\/$/, "") + "/functions/v1/tutor-v2", {
           method: "POST",
           headers: { apikey: anonKey, Authorization: authorization, "Content-Type": "application/json" },
           body: JSON.stringify({ health: true }),
