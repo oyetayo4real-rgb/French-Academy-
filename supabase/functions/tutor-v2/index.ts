@@ -697,7 +697,7 @@ export function createTutorHandler(overrides: Dependencies = {}) {
       const providerKeys = Object.fromEntries(PROVIDERS.map((provider) => [
         provider.name, Boolean(getConfiguredProvider(provider.name, deps.env))
       ]));
-      return json({ providerKeys, groqModels: getGroqModels(deps.env), quotaMode: getQuotaMode(deps.env) });
+      return json({ providerKeys, groqModels: getGroqModels(deps.env), quotaMode: getQuotaMode(deps.env), groqVoiceEnabled: deps.env.get("GROQ_VOICE_ENABLED") === "true", groqVoiceFlagConfigured: Boolean(deps.env.get("GROQ_VOICE_ENABLED")) });
     }
 
     if (body?.clearLearningMemory === true) {
