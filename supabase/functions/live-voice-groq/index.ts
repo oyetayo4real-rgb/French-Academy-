@@ -186,8 +186,39 @@ export function createGroqVoiceHandler(overrides: GroqDependencies = {}) {
     }
     const answer = await tutor.json().catch(() => ({}));
     if (!tutor.ok || typeof answer.text !== "string") {
-      return json({ error: answer.error || "provider_unavailable", retryable: answer.retryable === true, transcript },
-        tutor.status || 502, allowedOrigin);
+      let providerDiagnostics: Record<string, unknown> = {};
+      try {
+        const health = await fetchImpl(supabaseUrl.replace(/\\/$/, "") + "/functions/v1/tutor-v2", {
+          method: "POST",
+          headers: { apikey: anonKey, Authorization: authorization, "Content-Type": "application/json" },
+          body: JSON.stringify({ health: true }),
+          signal: AbortSignal.timeout(8000)
+        });
+        if (health.ok) {
+          const status = await health.json();
+          providerDiagnostics = {
+            groqKeyConfigured: status?.providerKeys?.groq === true,
+            groqVoiceEnabled: status?.groqVoiceEnabled === true,
+            groqVoiceFlagConfigured: status?.groqVoiceFlagConfigured === true,
+            configuredGroqModels: Array.isArray(status?.groqModels) ? status.groqModels : []
+          };
+        } else {
+          providerDiagnostics = { healthCheck: "unavailable", healthStatus: health.status };
+        }
+      } catch {
+        providerDiagnostics = { healthCheck: "unreachable" };
+      }
+      console.error("[live-voice-groq] tutor generation failed", {
+        tutorStatus: tutor.status,
+        error: answer.error || "provider_unavailable",
+        ...providerDiagnostics
+      });
+      return json({
+        error: answer.error || "provider_unavailable",
+        retryable: answer.retryable === true,
+        transcript,
+        diagnostics: providerDiagnostics
+      }, tutor.status || 502, allowedOrigin);
     }
     return json({ transcript, text: answer.text, learningMemory: answer.learningMemory || null }, 200, allowedOrigin);
   };
