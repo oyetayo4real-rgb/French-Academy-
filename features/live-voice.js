@@ -105,37 +105,63 @@
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     groqResponseSpeaking = false;
   }
+  function primeSpeechFromGesture() {
+    if (!("speechSynthesis" in window)) return false;
+    try {
+      // Resume the device speech engine while the user is still inside a tap gesture.
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.resume();
+      window.speechSynthesis.getVoices();
+      return true;
+    } catch { return false; }
+  }
   function speak(text, language) {
     if (!("speechSynthesis" in window) || !window.SpeechSynthesisUtterance) {
       status("Speech playback is unavailable in this browser. Your response remains available as text.", true);
       return Promise.resolve(false);
     }
+    const phrase = String(text || "").trim();
+    if (!phrase) return Promise.resolve(false);
     stopSpeech();
     return new Promise(resolve => {
-      const utterance = new SpeechSynthesisUtterance(String(text || ""));
-      const voices = window.speechSynthesis.getVoices();
+      const utterance = new SpeechSynthesisUtterance(phrase);
       const wanted = language === "en" ? "en" : "fr";
-      const voice = voices.find(v => v.lang.toLowerCase().startsWith(wanted));
+      const voices = window.speechSynthesis.getVoices();
+      const voice = voices.find(v => String(v.lang || "").toLowerCase().startsWith(wanted));
       if (voice) utterance.voice = voice;
       utterance.lang = voice?.lang || (wanted === "fr" ? "fr-FR" : "en-US");
-      utterance.rate = 0.96; utterance.pitch = 1;
-      let settled = false;
+      utterance.rate = 0.94; utterance.pitch = 1; utterance.volume = 1;
+      let settled = false, started = false;
       const finish = played => {
         if (settled) return;
-        settled = true; clearTimeout(playbackTimeout); groqResponseSpeaking = false; resolve(played);
+        settled = true;
+        clearTimeout(playbackTimeout);
+        groqResponseSpeaking = false;
+        resolve(Boolean(played && started));
       };
-      const playbackTimeout = setTimeout(() => finish(false), 25000);
-      utterance.onstart = () => { groqResponseSpeaking = true; status("Académie is speaking. You can interrupt at any time."); };
+      // A browser can fire onend without ever starting audible speech. Do not count
+      // that as success: require both onstart and onend for a positive result.
+      const playbackTimeout = setTimeout(() => finish(false), 30000);
+      utterance.onstart = () => {
+        started = true;
+        groqResponseSpeaking = true;
+        status("Speech engine started the answer. You can interrupt at any time.");
+      };
       utterance.onend = () => {
-        finish(true);
-        if (active && provider === "groq") status("Listening — speak whenever you're ready.");
+        const completed = started;
+        finish(completed);
+        if (completed && active && provider === "groq") status("Listening — speak whenever you're ready.");
       };
       utterance.onerror = event => {
         finish(false);
-        if (event?.error !== "canceled" && event?.error !== "interrupted") status("The browser could not play the spoken answer. Use Play Groq response to retry.", true);
+        if (event?.error !== "canceled" && event?.error !== "interrupted") {
+          status("Device speech playback failed (" + String(event?.error || "unknown").slice(0, 50) + "). Tap Play Groq response to retry.", true);
+        }
       };
-      try { window.speechSynthesis.resume(); window.speechSynthesis.speak(utterance); }
-      catch { finish(false); }
+      try {
+        window.speechSynthesis.resume();
+        window.speechSynthesis.speak(utterance);
+      } catch { finish(false); }
     });
   }
   function config() {
@@ -301,8 +327,12 @@
       const result = await bridge().groqTurn(payload);
       if (!active || provider !== "groq") return;
       if (result.transcript) { lastTranscript = result.transcript; line("You", result.transcript); }
-      if (result.text) { line("Académie AI", result.text); speak(result.text, "fr"); }
-      status("Groq backup is active — listening continuously.");
+      if (result.text) {
+        line("Académie AI", result.text);
+        const spoken = await speak(result.text, "fr");
+        if (!spoken) status("Groq answered in text, but this device did not confirm speech playback. Tap the visible Play response control to retry.", true);
+      }
+      if (active && provider === "groq" && !groqResponseSpeaking) status("Groq backup is active — listening continuously.");
     } finally { groqTurnBusy = false; }
   }
   async function stagingGroqTest() {
@@ -316,6 +346,7 @@
     if (!app?.isSignedIn?.() || !app?.isStagingGroqTestAvailable?.()) { status("The isolated Groq test is available only to signed-in users on the approved staging preview.", true); return; }
     if (active || busy) { status("End the normal Gemini conversation before running the isolated Groq test.", true); return; }
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { status("This browser cannot record audio for the staging test.", true); return; }
+    primeSpeechFromGesture();
     stagingTestBusy = true; button.textContent = "Stop and send one test";
     try {
       status("Requesting microphone for one isolated Groq test…");
@@ -444,6 +475,7 @@
     const app = bridge();
     if (!app?.isSignedIn?.()) { status("Please sign in before starting a live conversation.", true); return; }
     busy = true; $("faLiveStart").disabled = true;
+    primeSpeechFromGesture();
     try {
       if (!navigator.mediaDevices?.getUserMedia || !window.WebSocket) throw new Error("Live voice requires a recent browser over HTTPS.");
       status("Requesting microphone permission…");
