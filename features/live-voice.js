@@ -5,7 +5,7 @@
   let active = false, busy = false, provider = "none", sessionId = 0, playAt = 0;
   let playing = new Set(), recorder = null, chunks = [], speechStarted = 0, lastVoiceAt = 0;
   let groqTurnBusy = false, groqResponseSpeaking = false, lastTranscript = "", geminiFailure = "", geminiAudioPackets = 0;
-  let stagingTestRecorder = null, stagingTestStream = null, stagingTestChunks = [], stagingTestBusy = false, stagingTestUsed = false;
+  let stagingTestRecorder = null, stagingTestStream = null, stagingTestChunks = [], stagingTestBusy = false, stagingTestUsed = false, stagingLastResponse = "";
   let geminiReady = false, geminiRecovering = false, geminiResumeHandle = "", geminiConnectionEpoch = 0;
   const $ = id => document.getElementById(id);
   const bridge = () => window.FA_LIVE_VOICE_CONTEXT;
@@ -39,7 +39,7 @@
     if (!heading) return;
     const section = document.createElement("section");
     section.id = "faLivePanel"; section.className = "card";
-    section.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><h2 style="margin:0">🎙️ Académie Live Conversation</h2><span id="faLiveProvider" class="mu">Not connected</span></div><p class="mu">Speak naturally in French or English. Académie listens continuously and you can interrupt its response.</p><label class="mu" for="faLiveMode">Teaching style</label><select id="faLiveMode" style="width:100%;padding:10px;border:1px solid var(--bd);border-radius:9px;background:var(--bg);color:var(--tx)"><option value="guided">Guided lesson — teach, practise, correct</option><option value="conversation">Free conversation practice</option></select><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button id="faLiveStart" type="button">Start speaking</button><button id="faLiveStop" type="button" class="g" disabled>End conversation</button></div><div id="faGroqTestArea" hidden style="margin-top:14px;padding:12px;border:1px dashed var(--bd);border-radius:10px"><strong>Staging diagnostics</strong><p class="mu">One isolated Groq request. This does not start Gemini or save learning memory.</p><button id="faGroqTest" type="button" class="g">Test Groq (staging)</button></div><p id="faLiveStatus" class="mu" role="status" aria-live="polite">Ready. Microphone permission is requested only when you start.</p><div id="faLiveTranscript" aria-live="polite" style="max-height:220px;overflow:auto"></div>';
+    section.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><h2 style="margin:0">🎙️ Académie Live Conversation</h2><span id="faLiveProvider" class="mu">Not connected</span></div><p class="mu">Speak naturally in French or English. Académie listens continuously and you can interrupt its response.</p><label class="mu" for="faLiveMode">Teaching style</label><select id="faLiveMode" style="width:100%;padding:10px;border:1px solid var(--bd);border-radius:9px;background:var(--bg);color:var(--tx)"><option value="guided">Guided lesson — teach, practise, correct</option><option value="conversation">Free conversation practice</option></select><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button id="faLiveStart" type="button">Start speaking</button><button id="faLiveStop" type="button" class="g" disabled>End conversation</button></div><div id="faGroqTestArea" hidden style="margin-top:14px;padding:12px;border:1px dashed var(--bd);border-radius:10px"><strong>Staging diagnostics</strong><p class="mu">One isolated Groq request. This does not start Gemini or save learning memory.</p><button id="faGroqTest" type="button" class="g">Test Groq (staging)</button><button id="faGroqTestReplay" type="button" class="g" hidden style="margin-left:8px">🔊 Play Groq response</button></div><p id="faLiveStatus" class="mu" role="status" aria-live="polite">Ready. Microphone permission is requested only when you start.</p><div id="faLiveTranscript" aria-live="polite" style="max-height:220px;overflow:auto"></div>';
     if (bridge()?.isStagingGroqTestAvailable?.()) $("faGroqTestArea").hidden = false;
     heading.insertAdjacentElement("afterend", section);
   }
@@ -107,20 +107,36 @@
   }
   function speak(text, language) {
     if (!("speechSynthesis" in window) || !window.SpeechSynthesisUtterance) {
-      status("Your browser does not provide speech synthesis. The response is available in the transcript.", true); return;
+      status("Speech playback is unavailable in this browser. Your response remains available as text.", true);
+      return Promise.resolve(false);
     }
     stopSpeech();
-    const utterance = new SpeechSynthesisUtterance(text);
-    const voices = window.speechSynthesis.getVoices();
-    const wanted = language === "en" ? "en" : "fr";
-    const voice = voices.find(v => v.lang.toLowerCase().startsWith(wanted));
-    if (voice) utterance.voice = voice;
-    utterance.lang = voice?.lang || (wanted === "fr" ? "fr-FR" : "en-US");
-    utterance.rate = 0.96; utterance.pitch = 1;
-    utterance.onstart = () => { groqResponseSpeaking = true; status("Académie is speaking. You can interrupt at any time."); };
-    utterance.onend = () => { groqResponseSpeaking = false; if (active && provider === "groq") status("Listening — speak whenever you're ready."); };
-    utterance.onerror = () => { groqResponseSpeaking = false; };
-    window.speechSynthesis.speak(utterance);
+    return new Promise(resolve => {
+      const utterance = new SpeechSynthesisUtterance(String(text || ""));
+      const voices = window.speechSynthesis.getVoices();
+      const wanted = language === "en" ? "en" : "fr";
+      const voice = voices.find(v => v.lang.toLowerCase().startsWith(wanted));
+      if (voice) utterance.voice = voice;
+      utterance.lang = voice?.lang || (wanted === "fr" ? "fr-FR" : "en-US");
+      utterance.rate = 0.96; utterance.pitch = 1;
+      let settled = false;
+      const finish = played => {
+        if (settled) return;
+        settled = true; clearTimeout(playbackTimeout); groqResponseSpeaking = false; resolve(played);
+      };
+      const playbackTimeout = setTimeout(() => finish(false), 25000);
+      utterance.onstart = () => { groqResponseSpeaking = true; status("Académie is speaking. You can interrupt at any time."); };
+      utterance.onend = () => {
+        finish(true);
+        if (active && provider === "groq") status("Listening — speak whenever you're ready.");
+      };
+      utterance.onerror = event => {
+        finish(false);
+        if (event?.error !== "canceled" && event?.error !== "interrupted") status("The browser could not play the spoken answer. Use Play Groq response to retry.", true);
+      };
+      try { window.speechSynthesis.resume(); window.speechSynthesis.speak(utterance); }
+      catch { finish(false); }
+    });
   }
   function config() {
     const ctx = bridge()?.context?.() || {};
@@ -323,8 +339,24 @@
           status("Sending exactly one authenticated Groq staging request…");
           const result = await app.groqTurn(payload);
           if (result.transcript) line("You (Groq test)", result.transcript);
-          if (result.text) line("Académie AI (Groq test)", result.text);
-          status("Groq staging test passed. Gemini settings and learning memory were not changed.");
+
+          if (!result.text) throw new Error("Groq returned no tutor text. Transcription may have succeeded, but response generation did not.");
+
+          stagingLastResponse = result.text;
+
+          line("Académie AI (Groq test)", result.text);
+
+          const replay = $("faGroqTestReplay");
+
+          if (replay) replay.hidden = false;
+
+          status("Groq generated a response. Testing spoken playback…");
+
+          const spoken = await speak(stagingLastResponse, "fr");
+
+          if (spoken) status("Groq staging test passed: transcription, response generation and browser speech playback completed. Gemini settings and learning memory were not changed.");
+
+          else status("Groq transcription and text response passed, but browser speech playback could not be confirmed. Tap Play Groq response; this will not send another API request.", true);
         } catch (error) { status("Groq staging test failed: " + String(error?.message || error).slice(0, 220), true); }
         finally { stagingTestBusy = false; }
       };
@@ -479,6 +511,7 @@
     if (event.target?.id === "faLiveStart") start();
     if (event.target?.id === "faLiveStop") stop();
     if (event.target?.id === "faGroqTest") stagingGroqTest();
+    if (event.target?.id === "faGroqTestReplay" && stagingLastResponse) void speak(stagingLastResponse, "fr");
   });
   new MutationObserver(mount).observe(document.body, { childList: true, subtree: true });
   mount(); window.addEventListener("pagehide", () => { void stop(); stagingTestStream?.getTracks().forEach(track => track.stop()); });
