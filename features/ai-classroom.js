@@ -765,7 +765,17 @@
         body: formData
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || "Groq voice turn failed.");
+      if (!response.ok) {
+        const d = result?.diagnostics || {};
+        const details = [
+          typeof d.groqKeyConfigured === "boolean" ? "Groq key: " + (d.groqKeyConfigured ? "configured" : "missing") : "",
+          typeof d.groqVoiceEnabled === "boolean" ? "GROQ_VOICE_ENABLED: " + (d.groqVoiceEnabled ? "true" : "not true") : "",
+          typeof d.groqVoiceFlagConfigured === "boolean" ? "voice flag: " + (d.groqVoiceFlagConfigured ? "present" : "missing") : "",
+          Array.isArray(d.configuredGroqModels) && d.configuredGroqModels.length ? "models: " + d.configuredGroqModels.join(", ") : "",
+          d.healthCheck ? "health check: " + d.healthCheck : ""
+        ].filter(Boolean).join("; ");
+        throw new Error((result.error || "Groq voice turn failed.") + (details ? " — " + details : ""));
+      }
       return result;
     },
     context: () => ({
