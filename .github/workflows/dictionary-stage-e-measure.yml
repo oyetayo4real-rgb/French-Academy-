@@ -1,0 +1,74 @@
+name: Dictionary Stage E measurement
+
+on:
+  push:
+    branches:
+      - 'feat/dictionary-*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stage-e-measure]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download French Wiktionary dump
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set -euo pipefail
+          date -u
+          curl -sS -L --retry 3 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 1100 -o dump.jsonl.gz 'https://kaikki.org/frwiktionary/raw-wiktextract-data.jsonl.gz'
+          date -u
+          ls -l dump.jsonl.gz
+          sha256sum dump.jsonl.gz | tee dump.sha256
+
+      - name: Download Lexique 3.83
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sS -L --retry 3 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 120 -o Lexique383.tsv 'https://www.lexique.org/databases/Lexique383/Lexique383.tsv'
+          ls -l Lexique383.tsv
+          head -n 2 Lexique383.tsv | cut -c1-300
+
+      - name: Extract French records (grep prefilter)
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +e
+          gunzip -c dump.jsonl.gz | grep -a -E '"lang_code": ?"fr"' > fr-lines.jsonl
+          rc=("${PIPESTATUS[@]}")
+          set -e
+          echo "gunzip exit ${rc[0]}, grep exit ${rc[1]}"
+          if [ "${rc[0]}" -ne 0 ] || [ "${rc[1]}" -gt 1 ]; then echo "extraction failed"; exit 1; fi
+          ls -l fr-lines.jsonl
+          n=$(wc -l < fr-lines.jsonl)
+          echo "French records: $n"
+          if [ "$n" -lt 100000 ]; then echo "too few French records, dump is incomplete"; exit 1; fi
+
+      - name: Measure
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          node --max-old-space-size=6000 tools/dictionary/measure-stage-e.mjs
+          cp dump.sha256 stage-e-report/
+
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage-e-report
+          path: stage-e-report/
+          
