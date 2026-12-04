@@ -60,9 +60,9 @@ try {
     window.AudioContext = FakeAudioContext;
     window.webkitAudioContext = FakeAudioContext;
     window.MediaRecorder = FakeMediaRecorder;
-    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+    Object.defineProperty(window, "SpeechSynthesisUtterance", { configurable: true, writable: true, value: class { constructor(text) { this.text = text; } } });
     window.__speechCalls = 0;
-    window.speechSynthesis = {
+    Object.defineProperty(window, "speechSynthesis", { configurable: true, value: {
       paused: false,
       speaking: false,
       cancel() { this.speaking = false; },
@@ -79,7 +79,7 @@ try {
         this.speaking = false;
         utterance.onend?.();
       }
-    };
+    } });
     window.__getUserMediaCalls = 0;
     window.__tracks = [];
     Object.defineProperty(navigator, "mediaDevices", {
@@ -152,13 +152,15 @@ try {
   });
 
   await check("Gemini connection failure automatically activates Groq fallback", async () => {
+    const mediaCallsBeforeStart = await page.evaluate(() => window.__getUserMediaCalls);
     await page.locator("#faLiveStart").click();
     await page.waitForFunction(() => document.querySelector("#faLiveProvider")?.textContent === "Groq Voice backup");
     assert.match(await page.locator("#faLiveStatus").innerText(), /Voice backup is selected/i);
-    assert.equal(await page.evaluate(() => window.__getUserMediaCalls), 1);
+    assert.equal(await page.evaluate(() => window.__getUserMediaCalls), mediaCallsBeforeStart + 1);
   });
 
   await check("Groq fallback records a speech turn and returns a tutor response", async () => {
+    const groqCallsBeforeTurn = await page.evaluate(() => window.__groqCalls);
     await page.evaluate(() => {
       const audio = new Float32Array(4096).fill(0.12);
       window.__processor.onaudioprocess({ inputBuffer: { getChannelData: () => audio } });
@@ -168,20 +170,21 @@ try {
       const silence = new Float32Array(4096);
       window.__processor.onaudioprocess({ inputBuffer: { getChannelData: () => silence } });
     });
-    await page.waitForFunction(() => window.__groqCalls === 1);
+    await page.waitForFunction(before => window.__groqCalls === before + 1, groqCallsBeforeTurn);
     await page.waitForFunction(() => document.querySelector("#faLiveTranscript")?.innerText.includes("Très bien"));
     assert.match(await page.locator("#faLiveTranscript").innerText(), /Bonjour, je voudrais pratiquer/);
     assert.match(await page.locator("#faLiveTranscript").innerText(), /Très bien/);
   });
 
   await check("microphone track loss stops stale resources and allows permission recovery", async () => {
-    await page.evaluate(() => window.__tracks[0].dispatchEvent(new Event("ended")));
+    const mediaCallsBeforeRecovery = await page.evaluate(() => window.__getUserMediaCalls);
+    await page.evaluate(() => window.__tracks.at(-1).dispatchEvent(new Event("ended")));
     await page.waitForFunction(() => document.querySelector("#faLiveStart")?.disabled === false);
     assert.match(await page.locator("#faLiveStatus").innerText(), /Microphone disconnected/i);
     await page.evaluate(() => { window.__geminiConnectMode = "open"; });
     await page.locator("#faLiveStart").click();
     await page.waitForFunction(() => document.querySelector("#faLiveProvider")?.textContent === "Gemini Live");
-    assert.equal(await page.evaluate(() => window.__getUserMediaCalls), 2, "restart should request a fresh microphone stream");
+    assert.equal(await page.evaluate(() => window.__getUserMediaCalls), mediaCallsBeforeRecovery + 1, "restart should request a fresh microphone stream");
   });
 
   await check("Gemini session interruption reconnects with a fresh one-use token and preserves the microphone", async () => {
@@ -190,7 +193,7 @@ try {
       window.__geminiCallbacks.onclose({ code: 1011, reason: "controlled transient failure" });
     });
     await page.waitForFunction(() => document.querySelector("#faLiveStatus")?.innerText.includes("reconnected"), { timeout: 8000 });
-    assert.equal(await page.evaluate(() => window.__getUserMediaCalls), 2, "Gemini recovery must preserve the existing microphone stream");
+    assert.equal(await page.evaluate(() => window.__getUserMediaCalls), mediaCallsBeforeRecovery + 1, "Gemini recovery must preserve the existing microphone stream");
     assert.equal(await page.locator("#faLiveProvider").innerText(), "Gemini Live");
     assert.equal(await page.evaluate(() => window.__sessionRequests.at(-1)?.resumeHandle), "mock-resume-handle", "reconnect must request a fresh token bound to the latest resume handle");
   });
@@ -199,7 +202,7 @@ try {
     await page.evaluate(() => { window.__geminiConnectMode = "closed"; window.__geminiCallbacks.onclose({ code: 1011, reason: "controlled persistent failure" }); });
     await page.waitForFunction(() => document.querySelector("#faLiveProvider")?.textContent === "Groq Voice backup", { timeout: 10000 });
     assert.match(await page.locator("#faLiveStatus").innerText(), /Voice backup is selected/i);
-    assert.equal(await page.evaluate(() => window.__getUserMediaCalls), 2, "fallback must keep the same microphone stream");
+    assert.equal(await page.evaluate(() => window.__getUserMediaCalls), mediaCallsBeforeRecovery + 1, "fallback must keep the same microphone stream");
   });
 } finally {
   await browser.close();
