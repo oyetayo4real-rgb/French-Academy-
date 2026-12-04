@@ -5,7 +5,13 @@ import { renderFrenchHtml, shardLetter } from "./dictionary-rich-view.mjs";
 const BASE = new URL("../data/dictionary/", import.meta.url);
 const cache = new Map();
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-const fold = value => String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const fold = value => String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\u0153/g, "oe").replace(/\u00e6/g, "ae");
+// oeil / \u0153il: try both spellings
+const variants = key => [...new Set([key, key.replace(/\u0153/g, "oe").replace(/\u00e6/g, "ae"), key.replace(/oe/, "\u0153"), key.replace(/ae/, "\u00e6")])];
+async function findAny(layer, key, fetchImpl) {
+  for (const v of variants(key)) { const hit = await find(layer, v, fetchImpl); if (hit) return hit; }
+  return null;
+}
 
 async function loadShard(layer, letter, fetchImpl) {
   const id = layer + "/" + letter;
@@ -31,9 +37,9 @@ async function find(layer, key, fetchImpl) {
 export async function lookupExtended(query, { fetchImpl = globalThis.fetch, coreLookup = () => null } = {}) {
   const key = String(query || "").trim().normalize("NFC").toLocaleLowerCase("fr");
   if (!key || key.length > 40 || !/^[\p{L}]+(?:[-'\u2019][\p{L}]+)*$/u.test(key) || typeof fetchImpl !== "function") return null;
-  const direct = await find("ext", key, fetchImpl);
+  const direct = await findAny("ext", key, fetchImpl);
   if (direct) return { kind: "entry", word: direct.key, entry: direct.value };
-  const viaForm = await find("forms", key, fetchImpl);
+  const viaForm = await findAny("forms", key, fetchImpl);
   if (!viaForm) return null;
   const lemmas = [];
   for (const lemma of [].concat(viaForm.value).slice(0, 3)) {

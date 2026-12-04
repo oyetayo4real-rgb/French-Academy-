@@ -31,6 +31,8 @@ const REG_ORDER = ["vulgar", "offensive", "pejorative", "derogatory", "slang", "
 const REG_RANK = tag => { const i = REG_ORDER.indexOf(tag); return i < 0 ? 99 : i; };
 const validForm = value => /^[\p{L}]+(?:[-'\u2019][\p{L}]+)*$/u.test(String(value || ""));
 const nfc = s => String(s || "").normalize("NFC");
+// Lexique writes oeil/oeuf, Wiktionnaire writes the ligature: compare through this key.
+const lig = s => nfc(s).replace(/\u0153/g, "oe").replace(/\u00e6/g, "ae");
 const clean = text => String(text || "").replace(/\s+/g, " ").trim();
 const cut = (text, max) => {
   text = clean(text);
@@ -64,16 +66,18 @@ for (let i = 1; i < lexLines.length; i++) {
 const ranked = [...lemFreq.entries()].sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0], "fr")).map(e => e[0]).slice(0, TOP);
 const rankOf = new Map(ranked.map((l, i) => [l, i]));
 const common = new Set(Object.keys(JSON.parse(fs.readFileSync(COMMON, "utf8"))).map(nfc));
-const wanted = new Set(ranked.filter(l => !common.has(l)));
+const commonLig = new Set([...common].map(lig));
+const wanted = new Set(ranked.filter(l => !commonLig.has(lig(l))));
 
 // ---- 2. Wiktionnaire pass ----
 const records = new Map(); // wanted word -> records
 const pairs = new Map(); // form -> Set(lemma), lemma restricted to ranked
 const addPair = (form, lemma) => {
   form = nfc(form).toLocaleLowerCase("fr"); lemma = nfc(lemma);
-  if (!rankOf.has(lemma) || form === lemma || !validForm(form) || form.length > 40) return;
+  const lk = lig(lemma);
+  if (!rankOf.has(lk) || form === lemma || form === lk || !validForm(form) || form.length > 40) return;
   let s = pairs.get(form); if (!s) { s = new Set(); pairs.set(form, s); }
-  s.add(lemma);
+  s.add(lk);
 };
 for (const [lemma, forms] of lemForms) if (rankOf.has(lemma)) for (const o of forms) addPair(o, lemma);
 let sourceLines = 0;
@@ -87,14 +91,14 @@ for await (const line of rl) {
   const senses = rec.senses || [];
   const isForm = senses.length > 0 && senses.every(s => (s.form_of && s.form_of.length) || (s.tags || []).includes("form-of"));
   if (isForm) { for (const s of senses) for (const fo of (s.form_of || [])) addPair(word, fo.word); continue; }
-  if (rankOf.has(word)) {
+  if (rankOf.has(lig(word))) {
     for (const f of (rec.forms || [])) {
       const tg = f.tags || [];
       if (tg.includes("table-tags") || tg.includes("inflection-template") || tg.includes("class")) continue;
       if (f.form) addPair(f.form, word);
     }
   }
-  if (wanted.has(word)) { if (!records.has(word)) records.set(word, []); records.get(word).push(rec); }
+  if (wanted.has(lig(word))) { if (!records.has(word)) records.set(word, []); records.get(word).push(rec); }
 }
 
 // ---- 3. Entries (same schema as the French layer, trimmed) ----
@@ -134,7 +138,7 @@ const senseOf = sense => {
   return out;
 };
 const genderOf = rec => { const t = rec.tags || []; const m = t.includes("masculine"), f = t.includes("feminine"); return m && f ? "mf" : m ? "m" : f ? "f" : undefined; };
-const fixEty = text => String(text || "").replace(/\bSynchroniquement(?=[a-z\u00e0-\u00ff])/g, "Synchroniquement ").replace(/(\.) \p{L}[\p{L}'-]{2,} \(\u00ab [^\u00bb]{1,40} \u00bb\)\.?$/u, "$1");
+const fixEty = text => String(text || "").replace(/^(Verbe|Nom|Adjectif|Adverbe)(?=d\u00e9riv|compos|issu)/, "$1 ").replace(/([.,;)])(?=[A-Z\u00c0-\u00dd][a-z\u00e0-\u00ff]{2,})/g, "$1 ").replace(/\bSynchroniquement(?=[a-z\u00e0-\u00ff])/g, "Synchroniquement ").replace(/(\.) \p{L}[\p{L}'-]{2,} \(\u00ab [^\u00bb]{1,40} \u00bb\)\.?$/u, "$1");
 const entries = {};
 for (const [word, recs] of records) {
   const groupsByKey = new Map();
@@ -171,9 +175,13 @@ for (const [word, recs] of records) {
 
 // ---- 4. Form index: direct entries always win, so they are left out of the index ----
 const index = {};
+const canon = new Map();
+for (const k of common) canon.set(lig(k), k);
+for (const k of Object.keys(entries)) canon.set(lig(k), k);
+const resolve = l => (common.has(l) || Object.hasOwn(entries, l)) ? l : (canon.get(l) || null);
 for (const [form, set] of pairs) {
   if (common.has(form) || Object.hasOwn(entries, form)) continue;
-  const lemmas = [...set].filter(l => common.has(l) || Object.hasOwn(entries, l)).sort((a, b) => rankOf.get(a) - rankOf.get(b)).slice(0, MAX_LEMMAS_PER_FORM);
+  const lemmas = [...new Set([...set].map(resolve).filter(Boolean))].sort((a, b) => rankOf.get(lig(a)) - rankOf.get(lig(b))).slice(0, MAX_LEMMAS_PER_FORM);
   if (lemmas.length) index[form] = lemmas.length === 1 ? lemmas[0] : lemmas;
 }
 
@@ -202,7 +210,8 @@ const baseMeta = {
 };
 const ext = writeShards(path.join(OUT_ROOT, "ext"), entries, { ...baseMeta, layer: "ext" });
 const forms = writeShards(path.join(OUT_ROOT, "forms"), index, { ...baseMeta, layer: "forms" });
-const missing = [...wanted].filter(l => !Object.hasOwn(entries, l));
+const entryLigs = new Set(Object.keys(entries).map(lig));
+const missing = [...wanted].filter(l => !entryLigs.has(l));
 console.log("STAGE E1 BUILT: " + JSON.stringify({ sourceLines, ranked: ranked.length, alreadyInCommon3000: ranked.length - wanted.size, wanted: wanted.size, entries: Object.keys(entries).length, missingFromWiktionnaire: missing.length, extGzipBytes: ext.gz, extRawBytes: ext.raw, formsInIndex: Object.keys(index).length, formsGzipBytes: forms.gz }));
 console.log("MISSING SAMPLE: " + missing.slice(0, 40).join(", "));
 if (ext.gz > BUDGET_EXT_GZ) { console.error("BUDGET EXCEEDED: ext " + ext.gz + " > " + BUDGET_EXT_GZ); process.exit(1); }
