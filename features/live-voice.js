@@ -28,9 +28,33 @@
     }
     bridge()?.appendTranscript?.(who === "You" ? "user" : "assistant", text);
   }
+  function ensureGroqReplayControls(panel) {
+    const area = panel?.querySelector("#faGroqTestArea");
+    if (!area) return;
+    if (!$("faGroqTestReplay")) {
+      const replay = document.createElement("button");
+      replay.id = "faGroqTestReplay";
+      replay.type = "button";
+      replay.className = "g";
+      replay.hidden = true;
+      replay.style.marginLeft = "8px";
+      replay.textContent = "🔊 Play Groq response";
+      area.appendChild(replay);
+    }
+    if (!$("faGroqSpeechDiagnostics")) {
+      const diagnostics = document.createElement("p");
+      diagnostics.id = "faGroqSpeechDiagnostics";
+      diagnostics.className = "mu";
+      diagnostics.setAttribute("role", "status");
+      diagnostics.setAttribute("aria-live", "polite");
+      diagnostics.style.marginBottom = "0";
+      area.appendChild(diagnostics);
+    }
+  }
   function mount() {
     const existingPanel = $("faLivePanel");
     if (existingPanel) {
+      ensureGroqReplayControls(existingPanel);
       const diagnostics = $("faGroqTestArea");
       if (diagnostics) diagnostics.hidden = !(bridge()?.isStagingGroqTestAvailable?.());
       return;
@@ -115,8 +139,14 @@
       return true;
     } catch { return false; }
   }
+  function speechDiagnostic(message) {
+    const node = $("faGroqSpeechDiagnostics");
+    if (node) node.textContent = message;
+  }
   function speak(text, language) {
     if (!("speechSynthesis" in window) || !window.SpeechSynthesisUtterance) {
+      const detail = "SpeechSynthesis API unavailable in this browser.";
+      speechDiagnostic(detail);
       status("Speech playback is unavailable in this browser. Your response remains available as text.", true);
       return Promise.resolve(false);
     }
@@ -125,8 +155,9 @@
     stopSpeech();
     return new Promise(resolve => {
       const utterance = new SpeechSynthesisUtterance(phrase);
+      const engine = window.speechSynthesis;
       const wanted = language === "en" ? "en" : "fr";
-      const voices = window.speechSynthesis.getVoices();
+      const voices = engine.getVoices();
       const voice = voices.find(v => String(v.lang || "").toLowerCase().startsWith(wanted));
       if (voice) utterance.voice = voice;
       utterance.lang = voice?.lang || (wanted === "fr" ? "fr-FR" : "en-US");
@@ -139,29 +170,41 @@
         groqResponseSpeaking = false;
         resolve(Boolean(played && started));
       };
-      // A browser can fire onend without ever starting audible speech. Do not count
-      // that as success: require both onstart and onend for a positive result.
-      const playbackTimeout = setTimeout(() => finish(false), 30000);
+      const snapshot = () => "voices=" + voices.length +
+        "; selected=" + (voice ? (voice.name + " (" + voice.lang + ")") : "browser default (" + utterance.lang + ")") +
+        "; paused=" + engine.paused + "; speaking=" + engine.speaking;
+      speechDiagnostic("Speech attempt: " + snapshot() + ". Waiting for device speech events…");
+      const playbackTimeout = setTimeout(() => {
+        speechDiagnostic("Speech timeout after 30 seconds; " + snapshot() + "; onstart=" + started + ".");
+        finish(false);
+      }, 30000);
       utterance.onstart = () => {
         started = true;
         groqResponseSpeaking = true;
-        status("Speech engine started the answer. You can interrupt at any time.");
+        speechDiagnostic("Speech engine onstart received; " + snapshot() + ". This does not prove physical audio was audible.");
+        status("Speech engine started the answer. Check that your device volume is audible.");
       };
       utterance.onend = () => {
         const completed = started;
+        speechDiagnostic("Speech engine onend received; " + snapshot() + ". Browser playback completed; confirm whether sound was audible.");
         finish(completed);
         if (completed && active && provider === "groq") status("Listening — speak whenever you're ready.");
       };
       utterance.onerror = event => {
+        const code = String(event?.error || "unknown").slice(0, 60);
+        speechDiagnostic("Speech engine error: " + code + "; " + snapshot() + ".");
         finish(false);
-        if (event?.error !== "canceled" && event?.error !== "interrupted") {
-          status("Device speech playback failed (" + String(event?.error || "unknown").slice(0, 50) + "). Tap Play Groq response to retry.", true);
+        if (code !== "canceled" && code !== "interrupted") {
+          status("Device speech playback failed (" + code + "). Your text answer is still available.", true);
         }
       };
       try {
-        window.speechSynthesis.resume();
-        window.speechSynthesis.speak(utterance);
-      } catch { finish(false); }
+        engine.resume();
+        engine.speak(utterance);
+      } catch (error) {
+        speechDiagnostic("Speech call threw: " + String(error?.message || error).slice(0, 120) + "; " + snapshot() + ".");
+        finish(false);
+      }
     });
   }
   function config() {
@@ -377,9 +420,10 @@
 
           line("Académie AI (Groq test)", result.text);
 
+          ensureGroqReplayControls($("faLivePanel"));
           const replay = $("faGroqTestReplay");
-
           if (replay) replay.hidden = false;
+          speechDiagnostic("Groq text response received. You can replay it without sending another request.");
 
           status("Groq generated a response. Testing spoken playback…");
 
@@ -543,7 +587,13 @@
     if (event.target?.id === "faLiveStart") start();
     if (event.target?.id === "faLiveStop") stop();
     if (event.target?.id === "faGroqTest") stagingGroqTest();
-    if (event.target?.id === "faGroqTestReplay" && stagingLastResponse) void speak(stagingLastResponse, "fr");
+    if (event.target?.id === "faGroqTestReplay" && stagingLastResponse) {
+      primeSpeechFromGesture();
+      speechDiagnostic("Manual replay requested from a direct button tap.");
+      void speak(stagingLastResponse, "fr").then(spoken => {
+        if (!spoken) status("Replay did not complete. Check the speech diagnostics and Android text-to-speech settings.", true);
+      });
+    }
   });
   new MutationObserver(mount).observe(document.body, { childList: true, subtree: true });
   mount(); window.addEventListener("pagehide", () => { void stop(); stagingTestStream?.getTracks().forEach(track => track.stop()); });
