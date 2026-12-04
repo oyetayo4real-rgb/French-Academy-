@@ -151,6 +151,8 @@ try {
     assert.equal(await page.evaluate(() => window.__groqCalls), 1, "speech failure diagnostics must not trigger another Groq request");
   });
 
+  let mediaCallsBeforeRecovery = 0;
+
   await check("Gemini connection failure automatically activates Groq fallback", async () => {
     const mediaCallsBeforeStart = await page.evaluate(() => window.__getUserMediaCalls);
     await page.locator("#faLiveStart").click();
@@ -161,6 +163,7 @@ try {
 
   await check("Groq fallback records a speech turn and returns a tutor response", async () => {
     const groqCallsBeforeTurn = await page.evaluate(() => window.__groqCalls);
+    const transcriptLengthBeforeTurn = (await page.locator("#faLiveTranscript").innerText()).length;
     await page.evaluate(() => {
       const audio = new Float32Array(4096).fill(0.12);
       window.__processor.onaudioprocess({ inputBuffer: { getChannelData: () => audio } });
@@ -171,13 +174,13 @@ try {
       window.__processor.onaudioprocess({ inputBuffer: { getChannelData: () => silence } });
     });
     await page.waitForFunction(before => window.__groqCalls === before + 1, groqCallsBeforeTurn);
-    await page.waitForFunction(() => document.querySelector("#faLiveTranscript")?.innerText.includes("Très bien"));
+    await page.waitForFunction(length => (document.querySelector("#faLiveTranscript")?.innerText || "").length > length, transcriptLengthBeforeTurn);
     assert.match(await page.locator("#faLiveTranscript").innerText(), /Bonjour, je voudrais pratiquer/);
     assert.match(await page.locator("#faLiveTranscript").innerText(), /Très bien/);
   });
 
   await check("microphone track loss stops stale resources and allows permission recovery", async () => {
-    const mediaCallsBeforeRecovery = await page.evaluate(() => window.__getUserMediaCalls);
+    mediaCallsBeforeRecovery = await page.evaluate(() => window.__getUserMediaCalls);
     await page.evaluate(() => window.__tracks.at(-1).dispatchEvent(new Event("ended")));
     await page.waitForFunction(() => document.querySelector("#faLiveStart")?.disabled === false);
     assert.match(await page.locator("#faLiveStatus").innerText(), /Microphone disconnected/i);
