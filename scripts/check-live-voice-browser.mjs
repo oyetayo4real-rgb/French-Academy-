@@ -13,7 +13,7 @@ const check = async (name, fn) => {
 try {
   const page = await browser.newPage();
   const testOrigin = new URL(baseUrl).origin;
-  const minimalDocument = '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main><h1>AI French tutor</h1></main></body></html>';
+  const minimalDocument = '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main><h1>AI French tutor</h1><section id="faLivePanel" class="card"><span id="faLiveProvider">Not connected</span><select id="faLiveMode"><option value="guided">Guided</option></select><button id="faLiveStart" type="button">Start speaking</button><button id="faLiveStop" type="button" disabled>End conversation</button><div id="faGroqTestArea" hidden><strong>Staging diagnostics</strong><button id="faGroqTest" type="button">Test Groq (staging)</button></div><p id="faLiveStatus" role="status">Ready</p><div id="faLiveTranscript"></div></section></main></body></html>';
   await page.route("**/*", route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -61,10 +61,20 @@ try {
     window.webkitAudioContext = FakeAudioContext;
     window.MediaRecorder = FakeMediaRecorder;
     window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+    window.__speechCalls = 0;
     window.speechSynthesis = {
-      cancel() {},
-      getVoices: () => [{ lang: "fr-FR" }],
-      speak(utterance) { utterance.onstart?.(); utterance.onend?.(); }
+      paused: false,
+      speaking: false,
+      cancel() { this.speaking = false; },
+      resume() { this.paused = false; },
+      getVoices: () => [{ name: "Test French", lang: "fr-FR" }],
+      speak(utterance) {
+        window.__speechCalls++;
+        this.speaking = true;
+        utterance.onstart?.();
+        this.speaking = false;
+        utterance.onend?.();
+      }
     };
     window.__getUserMediaCalls = 0;
     window.__tracks = [];
@@ -105,11 +115,32 @@ try {
   await page.addScriptTag({ url: baseUrl + "/features/live-voice.js" });
   await page.locator("#faLivePanel").waitFor({ state: "visible" });
 
+  await check("An existing Tutor panel receives the missing replay and speech diagnostics controls", async () => {
+    assert.equal(await page.locator("#faGroqTestReplay").count(), 1, "mount must repair the pre-rendered panel");
+    assert.equal(await page.locator("#faGroqSpeechDiagnostics").count(), 1, "speech diagnostics must be present");
+    assert.equal(await page.locator("#faGroqTestReplay").isHidden(), true, "replay stays hidden until a response exists");
+  });
+
   await check("Staging Groq diagnostics become visible when the bridge initializes after the panel", async () => {
     assert.equal(await page.locator("#faGroqTestArea").isHidden(), true, "test begins with staging gate unavailable");
     await page.evaluate(() => { window.__stagingGroqAvailable = true; document.body.appendChild(document.createElement("span")); });
     await page.waitForFunction(() => document.querySelector("#faGroqTestArea")?.hidden === false);
     assert.equal(await page.locator("#faGroqTest").innerText(), "Test Groq (staging)");
+  });
+
+  await check("Groq staging response exposes a replay that speaks cached text without another API request", async () => {
+    await page.locator("#faGroqTest").click();
+    await page.waitForFunction(() => document.querySelector("#faLiveStatus")?.innerText.includes("Recording one short test"));
+    await page.locator("#faGroqTest").click();
+    await page.waitForFunction(() => document.querySelector("#faGroqTestReplay")?.hidden === false);
+    assert.match(await page.locator("#faLiveTranscript").innerText(), /Très bien/);
+    assert.equal(await page.evaluate(() => window.__groqCalls), 1, "initial staging test must issue exactly one Groq request");
+    assert.equal(await page.evaluate(() => window.__speechCalls), 1, "initial answer should attempt speech once");
+    assert.match(await page.locator("#faGroqSpeechDiagnostics").innerText(), /onend received/);
+    await page.locator("#faGroqTestReplay").click();
+    await page.waitForFunction(() => window.__speechCalls === 2);
+    assert.equal(await page.evaluate(() => window.__groqCalls), 1, "manual replay must not send another Groq request");
+    assert.match(await page.locator("#faGroqSpeechDiagnostics").innerText(), /onend received/);
   });
 
   await check("Gemini connection failure automatically activates Groq fallback", async () => {
