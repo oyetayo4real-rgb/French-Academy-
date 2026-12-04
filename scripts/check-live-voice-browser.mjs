@@ -70,6 +70,10 @@ try {
       getVoices: () => [{ name: "Test French", lang: "fr-FR" }],
       speak(utterance) {
         window.__speechCalls++;
+        if (window.__speechError) {
+          utterance.onerror?.({ error: window.__speechError });
+          return;
+        }
         this.speaking = true;
         utterance.onstart?.();
         this.speaking = false;
@@ -141,6 +145,10 @@ try {
     await page.waitForFunction(() => window.__speechCalls === 2);
     assert.equal(await page.evaluate(() => window.__groqCalls), 1, "manual replay must not send another Groq request");
     assert.match(await page.locator("#faGroqSpeechDiagnostics").innerText(), /onend received/);
+    await page.evaluate(() => { window.__speechError = "network"; });
+    await page.locator("#faGroqTestReplay").click();
+    await page.waitForFunction(() => document.querySelector("#faGroqSpeechDiagnostics")?.innerText.includes("Speech engine error: network"));
+    assert.equal(await page.evaluate(() => window.__groqCalls), 1, "speech failure diagnostics must not trigger another Groq request");
   });
 
   await check("Gemini connection failure automatically activates Groq fallback", async () => {
