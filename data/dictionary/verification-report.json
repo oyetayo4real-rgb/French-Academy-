@@ -1,0 +1,391 @@
+{
+ "entries": {
+  "sampled": 1500,
+  "pageMissing": 0,
+  "noFrenchSection": 0,
+  "sensesChecked": 3613,
+  "sensesPassed": 3524,
+  "ipaChecked": 1481,
+  "ipaFound": 1470
+ },
+ "forms": {
+  "sampled": 300,
+  "pageMissing": 7,
+  "lemmaNamed": 291
+ },
+ "failures": [
+  {
+   "word": "forestier",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Qui concerne les forêts."
+  },
+  {
+   "word": "fluo",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "De couleur fluorescente."
+  },
+  {
+   "word": "palpitant",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Qui est sujet à des palpitations."
+  },
+  {
+   "word": "cohabiter",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Vivre dans les mêmes lieux."
+  },
+  {
+   "word": "papouiller",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Couvrir de bisous."
+  },
+  {
+   "word": "bicolore",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Qui a deux couleurs."
+  },
+  {
+   "word": "causticité",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Qualité, propriété des substances caustiques."
+  },
+  {
+   "word": "causticité",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Traits mordants, des propos satiriques."
+  },
+  {
+   "word": "burlesque",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Qui est d’une bouffonnerie outrée."
+  },
+  {
+   "word": "avant-gardiste",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Non-conforme aux standards."
+  },
+  {
+   "word": "expérimentalement",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "D’une manière expérimentale."
+  },
+  {
+   "word": "sécateur",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Outil utilisé par les volaillers pour couper les carcasses et les morceaux des poulets."
+  },
+  {
+   "word": "assemblage",
+   "problem": "sense text not found in source",
+   "score": 0.33,
+   "sense": "Union de choses morales."
+  },
+  {
+   "word": "tempérance",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Vertu qui modère les passions et les désirs."
+  },
+  {
+   "word": "fretin",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Personnes ou choses de peu de valeur, peu considérées."
+  },
+  {
+   "word": "croupir",
+   "problem": "sense text not found in source",
+   "score": 0.57,
+   "sense": "Se corrompre et pourrir dans une eau stagnante, en parlant de certaines matières."
+  },
+  {
+   "word": "accumuler",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Collectionner des faits."
+  },
+  {
+   "word": "gradé",
+   "problem": "sense text not found in source",
+   "score": 0.33,
+   "sense": "Qui a un des grades inférieurs de l’armée."
+  },
+  {
+   "word": "bronchiole",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Ramification des bronches à l’intérieur des poumons."
+  },
+  {
+   "word": "lacérer",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Mettre en lambeaux."
+  },
+  {
+   "word": "breneux",
+   "problem": "sense text not found in source",
+   "score": 0.33,
+   "sense": "Sali de matières fécales."
+  },
+  {
+   "word": "rétroprojecteur",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Projecteur de transparents."
+  },
+  {
+   "word": "demain",
+   "problem": "sense text not found in source",
+   "score": 0,
+   "sense": "Définition manquante ou à compléter. (Ajouter)"
+  },
+  {
+   "word": "mourir",
+   "problem": "sense text not found in source",
+   "score": 0.45,
+   "sense": "Finir, disparaitre, en parlant des États, des institutions, des établissements, des choses morales, des productions de l"
+  },
+  {
+   "word": "hiératique",
+   "problem": "sense text not found in source",
+   "score": 0.57,
+   "sense": "En rapport avec les choses sacrées, notamment les religions ou la liturgie."
+  },
+  {
+   "word": "étincelant",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Qui lance des traits d’esprit brillants."
+  },
+  {
+   "word": "mammifère",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Qui est pourvu de mamelles."
+  },
+  {
+   "word": "résurrection",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Guérison surprenante, inopinée ; résuscitation."
+  },
+  {
+   "word": "lié",
+   "problem": "sense text not found in source",
+   "score": 0,
+   "sense": "Définition manquante ou à compléter. (Ajouter)"
+  },
+  {
+   "word": "varié",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Qui comporte des variations."
+  },
+  {
+   "word": "chevance",
+   "problem": "sense text not found in source",
+   "score": 0.33,
+   "sense": "Ce qu'on tient de ses chefs, de ses pères."
+  },
+  {
+   "word": "maturation",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Évolution, en parlant des tumeurs purulentes."
+  },
+  {
+   "word": "impertinemment",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Mal à propos, d’une manière sotte, extravagante."
+  },
+  {
+   "word": "fardier",
+   "problem": "sense text not found in source",
+   "score": 0.55,
+   "sense": "Remorque de camion à roues très basses, qui sert au transport des blocs de pierre et des objets lourds."
+  },
+  {
+   "word": "chichiteux",
+   "problem": "sense text not found in source",
+   "score": 0.25,
+   "sense": "Qui fait des chichis, des manières, des simagrées."
+  },
+  {
+   "word": "chichiteux",
+   "problem": "sense text not found in source",
+   "score": 0.4,
+   "sense": "Celui qui fait des chichis, des manières, des simagrées."
+  },
+  {
+   "word": "limité",
+   "problem": "sense text not found in source",
+   "score": 0,
+   "sense": "Qui a des limites."
+  },
+  {
+   "word": "incontinent",
+   "problem": "sense text not found in source",
+   "score": 0.33,
+   "sense": "Qui ne maîtrise pas ses pulsions sexuelles."
+  },
+  {
+   "word": "frisotté",
+   "problem": "sense text not found in source",
+   "score": 0.33,
+   "sense": "Qui porte des frisettes ou des frisottes."
+  },
+  {
+   "word": "statuette",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Petite statue."
+  },
+  {
+   "word": "obligeamment",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "D’une manière obligeante, courtoise ou aimable."
+  },
+  {
+   "word": "surboum",
+   "problem": "sense text not found in source",
+   "score": 0.4,
+   "sense": "Fête entre adolescents ou jeunes adultes."
+  },
+  {
+   "word": "contre-révolutionnaire",
+   "problem": "sense text not found in source",
+   "score": 0.44,
+   "sense": "Qui veut détruire les évolutions politiques, sociales et civiles postérieures à la Révolution française."
+  },
+  {
+   "word": "brocarder",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Railler par des brocards."
+  },
+  {
+   "word": "abouter",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Joindre des tasseaux, lambris, moulures, etc. au moyen d'entures."
+  },
+  {
+   "word": "classificateur",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Auteur de classifications."
+  },
+  {
+   "word": "plumier",
+   "problem": "sense text not found in source",
+   "score": 0.43,
+   "sense": "Lit. référence nécessaire (résoudre le problème) → voir plumard, plume"
+  },
+  {
+   "word": "charrieur",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Variété de voleurs qui exploitent les campagnards."
+  },
+  {
+   "word": "antispasmodique",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Remède contre les spasmes, les convulsions."
+  },
+  {
+   "word": "euromarché",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Marché des euro-obligations et des eurodevises."
+  },
+  {
+   "word": "must",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Chose superficielle mais plaisante."
+  },
+  {
+   "word": "cygne",
+   "problem": "sense text not found in source",
+   "score": 0.33,
+   "sense": "Glace flottante isolée."
+  },
+  {
+   "word": "mule",
+   "problem": "sense text not found in source",
+   "score": 0.25,
+   "sense": "Personne entêtée, butée, têtue."
+  },
+  {
+   "word": "biographie",
+   "problem": "sense text not found in source",
+   "score": 0.4,
+   "sense": "Science des écrits relatifs à ce genre d’ouvrages."
+  },
+  {
+   "word": "pointage",
+   "problem": "sense text not found in source",
+   "score": 0.56,
+   "sense": "Action de corriger une plaque-cliché en la rognant référence nécessaire (résoudre le problème)."
+  },
+  {
+   "word": "méphitique",
+   "problem": "sense text not found in source",
+   "score": 0.56,
+   "sense": "Qui produit des effets plus ou moins nuisibles, en parlant de certaines exhalaisons gazeuses."
+  },
+  {
+   "word": "méphitique",
+   "problem": "sense text not found in source",
+   "score": 0.33,
+   "sense": "Dont l’odeur est désagréable."
+  },
+  {
+   "word": "méphitique",
+   "problem": "sense text not found in source",
+   "score": 0,
+   "sense": "Toxique, répugnant, sulfureux voire démoniaque."
+  },
+  {
+   "word": "sectionnement",
+   "problem": "sense text not found in source",
+   "score": 0.5,
+   "sense": "Action d'organiser en secteurs ou en sections."
+  },
+  {
+   "word": "viorne",
+   "problem": "sense text not found in source",
+   "score": 0.59,
+   "sense": "Viburnum, arbrisseau de la famille des Caprifoliaceae à fleurs blanches et à feuilles velues, dont les rameaux sont très"
+  }
+ ],
+ "summary": {
+  "pageFoundRate": 1,
+  "senseMatchRate": 0.9754,
+  "ipaMatchRate": 0.9926,
+  "formPageRate": 0.9767,
+  "formLemmaRate": 0.9932
+ },
+ "meta": {
+  "source": "French Wiktionary live pages (fr.wiktionary.org)",
+  "checkedAt": "2026-12-05",
+  "seed": 20261205,
+  "rule": "a sense passes when at least 60% of its words of 4+ letters appear in the entry's French section"
+ }
+}
