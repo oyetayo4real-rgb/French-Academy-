@@ -1,0 +1,73 @@
+name: Apply dictionary source credit (fix 2)
+
+on:
+  push:
+    branches:
+      - 'feat/dictionary-source-credit'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: contains(github.event.head_commit.message, '[credit-fix2]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Correct the two test expectations in the script
+        run: |
+          python3 - <<'PYEOF'
+          p = "tools/dictionary/apply-source-credit.py"
+          s = open(p, encoding="utf-8").read()
+          old = r"/Imported from Wiktionary \(CC BY-SA 4\.0\)/,word+"
+          new = r"/Sources? ?:.*Wiktionary<\/a> \(CC BY-SA 4\.0\)/,word+"
+          assert s.count(old) == 2, s.count(old)
+          open(p, "w", encoding="utf-8").write(s.replace(old, new))
+          print("script corrected")
+          PYEOF
+
+      - name: Apply the label replacement (every edit must match exactly once)
+        run: python3 tools/dictionary/apply-source-credit.py
+
+      - name: Syntax check
+        run: |
+          set -euo pipefail
+          for f in features/dictionary-card.mjs features/dictionary-rich-view.mjs features/french-intelligence-compat.mjs scripts/check-dictionary-stage-a.mjs scripts/check-dictionary-stage-a.browser.mjs; do node --check "$f"; done
+
+      - name: No review label left in learner-facing code
+        run: |
+          set -euo pipefail
+          if grep -rIn -i -E 'pas encore relu|not yet reviewed|u00e0 faire relire|needs French-speaker|reviewed by a French' features index.html sw.js | grep -v 'french-intelligence-core-v1'; then echo 'review label still present'; exit 1; fi
+
+      - name: Stage A checks
+        run: node scripts/check-dictionary-stage-a.mjs
+
+      - name: Golden parity
+        run: node scripts/check-french-intelligence-parity.mjs
+
+      - name: Section 12 regressions
+        run: node scripts/check-section12-regressions.mjs
+
+      - name: Commit the seven changed files and remove the script
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git rm -qf tools/dictionary/apply-source-credit.py
+          git add features/dictionary-card.mjs features/dictionary-rich-view.mjs features/french-intelligence-compat.mjs index.html scripts/check-dictionary-stage-a.mjs scripts/check-dictionary-stage-a.browser.mjs sw.js
+          git status --short
+          test "$(git status --short | wc -l)" -eq 8
+          git commit -m 'Dictionary: replace review labels with source credit (generated)'
+          git push origin "HEAD:${GITHUB_REF_NAME}"

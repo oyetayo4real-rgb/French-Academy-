@@ -197,7 +197,7 @@ for(const word of OWNER_OVERRIDE_WORDS){
  schema3Assertion(word+" first POS group meaning",()=>assert.ok(OWNER_OVERRIDE_ACCEPTED_FIRST_MEANINGS[word].some(value=>normalizeEnglish(first).includes(normalizeEnglish(value))),word+" first group meaning got "+first));
  assert.equal(importedData[word]?.[4]?.curationNote,overrides[word]?.reason,word+" stores curationNote in metadata");
  const html=compat.renderDictionaryHtml(compatResult);assert.ok(html.includes("fi-imported-dictionary"));
- assert.match(html,/(?:Brouillon \u00b7 \u00e0 faire relire par un francophone|Curated draft · needs French-speaker review)/,word+" displays review status");
+ assert.match(html,/Sources? ?:.*Wiktionary<\/a> \(CC BY-SA 4\.0\)/,word+" displays source credit");
  assert.doesNotMatch(html,/(?:curationNote|Curated draft · needs French-speaker review; verify)/i,word+" never renders private curation note");
  if(groups.length>1){const rendered=[...html.matchAll(/<h4>([^<]+)<\/h4>/g)].map(match=>match[1]);assert.deepEqual(rendered,groups.map(group=>posLabelFr(group.pos)),word+" renders distinct POS sections in order");}
 }
@@ -291,7 +291,7 @@ schema3Assertion("curated curationNote is stored but never rendered",()=>{
   assert.ok(importedData[word]?.[4]?.curationNote,word+" stores its curationNote");
   const html=compat.renderDictionaryHtml(compat.lookup(word));
   assert.doesNotMatch(html,/(?:Owner-provided|contamination|validate|curationNote)/i,word+" never renders internal curation text");
-  assert.match(html,/(?:Brouillon \u00b7 \u00e0 faire relire par un francophone|Curated draft · needs French-speaker review)/,word+" renders only the generic curated-draft notice");
+  assert.match(html,/Sources? ?:.*Wiktionary<\/a> \(CC BY-SA 4\.0\)/,word+" renders only the generic source credit");
  }
 });
 schema3Assertion("register labels are visible and complete",()=>{for(const [word,entry] of Object.entries(importedData))for(const sense of entry[4].senses||[]){
