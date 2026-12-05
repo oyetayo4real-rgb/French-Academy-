@@ -33,7 +33,7 @@ const validForm = value => /^[\p{L}]+(?:[-'\u2019][\p{L}]+)*$/u.test(String(valu
 const nfc = s => String(s || "").normalize("NFC");
 // Lexique writes oeil/oeuf, Wiktionnaire writes the ligature: compare through this key.
 const lig = s => nfc(s).replace(/\u0153/g, "oe").replace(/\u00e6/g, "ae");
-const clean = text => String(text || "").replace(/\s+/g, " ").trim();
+const clean = text => String(text || "").replace(/<[^>]*>/g, " ").replace(/[<>]/g, " ").replace(/\s+/g, " ").trim();
 const cut = (text, max) => {
   text = clean(text);
   if (text.length <= max) return text;
