@@ -75,7 +75,7 @@ function showAnswer(html){const out=$("fiAnswer");if(out)out.innerHTML=html;}
         }).join('');
         return '<section class="fi-imported-entry"><h3>'+esc(item.word||d.word)+'</h3>'+groupHtml+
           ((item.gender||d.gender)?'<p class="fi-muted">Gender: '+esc(item.gender||d.gender)+'</p>':'')+
-          '<span class="fi-tag">'+(item.importedStatus==="curated-draft"?"Curated draft · needs French-speaker review":"Imported entry · not yet reviewed")+'</span></section>';
+          '<span class="fi-tag">'+"Imported from Wiktionary (CC BY-SA 4.0)"+'</span></section>';
       }).join('')+'</div>';
     }
     return `<div class="fi-answer"><h3 style="margin:0 0 6px">${esc(d.word)}</h3><div><b>Meaning:</b> ${esc(d.meaning)}</div><div class="fi-muted">Part of speech: ${esc(d.part)}</div><p><b>Example:</b> <i>${esc(d.example)}</i></p><p><b>Usage:</b> ${esc(d.notes)}</p><span class="fi-tag">Built-in entry</span></div>`;
