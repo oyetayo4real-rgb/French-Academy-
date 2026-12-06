@@ -2,7 +2,7 @@ import * as structuredCore from "./french-intelligence-core-v1.mjs";
 import importedDictionary from "../data/dictionary/common-3000.json" with { type: "json" };
 import { attachRichDetail } from "./dictionary-rich-view.mjs";
 import { renderImportedCardHtml, attachFrenchBrief } from "./dictionary-card.mjs";
-import { attachExtendedLookup } from "./dictionary-extended.mjs";
+import { attachExtendedLookup, attachBuiltinFrench } from "./dictionary-extended.mjs";
 structuredCore.registerImportedEntries(importedDictionary);
 import { checkSection12Rules } from "./french-section12-rules.mjs";
 /* Exact legacy HTML renderer extracted from the golden source. Keep its output byte-stable. */
@@ -319,7 +319,7 @@ function suggestionHtml(query){
 }
 function runAction(id){
     if(id==="fiAsk"){const q=$("fiInput")?.value||"";showAnswer(answerQuestion(q));}
-    if(id==="fiLookup"){const q=$("fiWord")?.value||"";const d=publicLookup(q);if(d&&d.imported)queueMicrotask(()=>{attachRichDetail($("fiAnswer"),d.word);attachFrenchBrief($("fiAnswer"),d.word);});if(!d)queueMicrotask(()=>attachExtendedLookup($("fiAnswer"),q,{coreLookup:publicLookup,renderCore:dictionaryHtml,afterRender:(r,box)=>{for(const l of r.lemmas||[]){if(l.core&&l.core.imported){attachRichDetail(box,l.core.word);attachFrenchBrief(box,l.core.word);break;}}}}));showAnswer(d?dictionaryHtml(d):`<div class="fi-answer">No built-in or imported entry for <b>${esc(q)}</b>. No definition has been fabricated. ${suggestionHtml(q)}<div class="fi-result">Check <a href="https://www.dictionnaire-academie.fr/" target="_blank" rel="noopener noreferrer">Académie française</a>, <a href="https://www.cnrtl.fr/definition/${encodeURIComponent(q)}" target="_blank" rel="noopener noreferrer">CNRTL/TLFi</a> or <a href="https://fr.wiktionary.org/wiki/${encodeURIComponent(q)}" target="_blank" rel="noopener noreferrer">Wiktionnaire</a>.</div></div>`);}
+    if(id==="fiLookup"){const q=$("fiWord")?.value||"";const d=publicLookup(q);if(d&&d.imported)queueMicrotask(()=>{attachRichDetail($("fiAnswer"),d.word);attachFrenchBrief($("fiAnswer"),d.word);});if(d&&d.builtIn&&!d.imported)queueMicrotask(()=>attachBuiltinFrench($("fiAnswer"),d.word,{englishHtml:`<div><b>Meaning:</b> ${esc(d.meaning)}</div><div class="fi-muted">Part of speech: ${esc(d.part)}</div><p><b>Example:</b> <i>${esc(d.example)}</i></p><p><b>Usage:</b> ${esc(d.notes)}</p>`}));if(!d)queueMicrotask(()=>attachExtendedLookup($("fiAnswer"),q,{coreLookup:publicLookup,renderCore:dictionaryHtml,afterRender:(r,box)=>{for(const l of r.lemmas||[]){if(l.core&&l.core.imported){attachRichDetail(box,l.core.word);attachFrenchBrief(box,l.core.word);break;}}}}));showAnswer(d?dictionaryHtml(d):`<div class="fi-answer">No built-in or imported entry for <b>${esc(q)}</b>. No definition has been fabricated. ${suggestionHtml(q)}<div class="fi-result">Check <a href="https://www.dictionnaire-academie.fr/" target="_blank" rel="noopener noreferrer">Académie française</a>, <a href="https://www.cnrtl.fr/definition/${encodeURIComponent(q)}" target="_blank" rel="noopener noreferrer">CNRTL/TLFi</a> or <a href="https://fr.wiktionary.org/wiki/${encodeURIComponent(q)}" target="_blank" rel="noopener noreferrer">Wiktionnaire</a>.</div></div>`);}
     if(id==="fiTranslate"){showAnswer(translate($("fiInput")?.value||"",$("fiDirection")?.value||"fr-en"));}
     if(id==="fiConjugate"){
       const tense=$("fiTense")?.value||"present";
