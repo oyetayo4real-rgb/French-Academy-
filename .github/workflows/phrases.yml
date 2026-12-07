@@ -1,0 +1,200 @@
+name: Dictionary French phrases
+
+on:
+  push:
+    branches:
+      - 'main'
+
+permissions:
+  contents: write
+
+jobs:
+  phrases:
+    if: contains(github.event.head_commit.message, '[phrases]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Write and apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/phrases.patch <<'PHRASES_PATCH_EOF'
+          diff --git a/data/dictionary/phrases-fr.json b/data/dictionary/phrases-fr.json
+          new file mode 100644
+          index 0000000..cad5cd7
+          --- /dev/null
+          +++ b/data/dictionary/phrases-fr.json
+          @@ -0,0 +1 @@
+          +{"s'il vous plaît":{"own":1,"ipa":"/sil vu plɛ/","groups":[{"pos":"locution","senses":[{"d":"Formule de politesse que l’on ajoute à une demande adressée à une personne que l’on vouvoie ou à plusieurs personnes.","ex":[{"t":"Un café, s’il vous plaît."}]}]}]},"s'il te plaît":{"own":1,"ipa":"/sil tə plɛ/","groups":[{"pos":"locution","senses":[{"d":"Formule de politesse que l’on ajoute à une demande adressée à une personne que l’on tutoie.","ex":[{"t":"Ferme la porte, s’il te plaît."}]}]}]},"en revanche":{"own":1,"ipa":"/ɑ̃ ʁə.vɑ̃ʃ/","groups":[{"pos":"adverb","senses":[{"d":"Au contraire, à l’opposé ; en compensation.","ex":[{"t":"Il est lent, en revanche il est très précis."}]}]}]},"tout à fait":{"own":1,"ipa":"/tu ta fɛ/","groups":[{"pos":"adverb","senses":[{"d":"Complètement, entièrement ; sert aussi à approuver ce que l’on vient d’entendre.","ex":[{"t":"Je suis tout à fait d’accord."}]}]}]},"pas du tout":{"own":1,"ipa":"/pa dy tu/","groups":[{"pos":"adverb","senses":[{"d":"Absolument pas, pas le moins du monde.","ex":[{"t":"Tu es fâché ? — Pas du tout."}]}]}]},"de temps en temps":{"own":1,"ipa":"/də tɑ̃ z‿ɑ̃ tɑ̃/","groups":[{"pos":"adverb","senses":[{"d":"Parfois, à intervalles irréguliers.","ex":[{"t":"Je vais au cinéma de temps en temps."}]}]}]},"en train de":{"own":1,"ipa":"/ɑ̃ tʁɛ̃ də/","groups":[{"pos":"locution","senses":[{"d":"Locution qui indique qu’une action est en cours au moment dont on parle ; elle se construit avec un verbe à l’infinitif.","ex":[{"t":"Je suis en train de manger."}]}]}]},"avoir besoin de":{"own":1,"ipa":"/a.vwaʁ bə.zwɛ̃ də/","groups":[{"pos":"verb","senses":[{"d":"Ne pas pouvoir se passer de quelque chose ou de quelqu’un ; devoir disposer de quelque chose.","ex":[{"t":"J’ai besoin d’aide."}]}]}]},"avoir envie de":{"own":1,"ipa":"/a.vwaʁ ɑ̃.vi də/","groups":[{"pos":"verb","senses":[{"d":"Désirer quelque chose ; souhaiter faire quelque chose.","ex":[{"t":"J’ai envie d’un gâteau."}]}]}]},"avoir raison":{"own":1,"ipa":"/a.vwaʁ ʁɛ.zɔ̃/","groups":[{"pos":"verb","senses":[{"d":"Dire ou penser quelque chose de juste ; ne pas se tromper.","ex":[{"t":"Tu as raison, il vaut mieux attendre."}]}]}]},"avoir tort":{"own":1,"ipa":"/a.vwaʁ tɔʁ/","groups":[{"pos":"verb","senses":[{"d":"Se tromper ; dire ou penser quelque chose de faux.","ex":[{"t":"Il a tort de partir si tôt."}]}]}]},"il faut":{"own":1,"ipa":"/il fo/","groups":[{"pos":"locution","senses":[{"d":"Forme impersonnelle du verbe falloir : il est nécessaire de, on doit.","ex":[{"t":"Il faut partir avant la nuit."}]}]}]},"tout de suite":{"own":1,"ipa":"/tu də sɥit/","groups":[{"pos":"adverb","senses":[{"d":"Immédiatement, sans attendre.","ex":[{"t":"Viens tout de suite !"}]}]}]},"à cause de":{"own":1,"ipa":"/a koz də/","groups":[{"pos":"preposition","senses":[{"d":"En raison de ; indique la cause, le plus souvent d’un fait désagréable.","ex":[{"t":"Nous sommes en retard à cause de la pluie."}]}]}]},"grâce à":{"own":1,"ipa":"/ɡʁɑ.s‿a/","groups":[{"pos":"preposition","senses":[{"d":"Au moyen de, par l’effet de ; indique une cause favorable.","ex":[{"t":"J’ai réussi grâce à toi."}]}]}]},"en fait":{"own":1,"ipa":"/ɑ̃ fakt/","groups":[{"pos":"adverb","senses":[{"d":"En réalité, à vrai dire ; sert souvent à corriger ce que l’on vient de dire.","ex":[{"t":"En fait, je n’ai pas faim."}]}]}]},"quand même":{"own":1,"ipa":"/kɑ̃ mɛm/","groups":[{"pos":"adverb","senses":[{"d":"Malgré tout, malgré cela.","ex":[{"t":"Il pleut, mais je sors quand même."}]}]}]},"d'accord":{"own":1,"ipa":"/da.kɔʁ/","groups":[{"pos":"interjection","senses":[{"d":"Formule qui sert à approuver, à accepter une proposition.","ex":[{"t":"On se retrouve à huit heures ? — D’accord."}]}]}]},"ça dépend":{"own":1,"ipa":"/sa de.pɑ̃/","groups":[{"pos":"locution","senses":[{"d":"Cela varie selon les circonstances.","ex":[{"t":"Tu viens demain ? — Ça dépend de l’heure."}]}]}]},"par exemple":{"own":1,"ipa":"/paʁ ɛɡ.zɑ̃pl/","groups":[{"pos":"locution","senses":[{"d":"Locution qui introduit une illustration de ce que l’on vient d’affirmer.","ex":[{"t":"J’aime les fruits, par exemple les pommes."}]}]}]},"en général":{"own":1,"ipa":"/ɑ̃ ʒe.ne.ʁal/","groups":[{"pos":"adverb","senses":[{"d":"Le plus souvent, dans la plupart des cas.","ex":[{"t":"En général, je me lève à sept heures."}]}]}]},"de plus":{"own":1,"ipa":"/də plys/","groups":[{"pos":"adverb","senses":[{"d":"En outre, en plus de ce qui vient d’être dit.","ex":[{"t":"Il est gentil et, de plus, très drôle."}]}]}]},"au contraire":{"own":1,"ipa":"/o kɔ̃.tʁɛʁ/","groups":[{"pos":"adverb","senses":[{"d":"Exactement l’inverse de ce qui vient d’être dit.","ex":[{"t":"Je ne m’ennuie pas, au contraire !"}]}]}]},"aujourd'hui":{"own":1,"ipa":"/o.ʒuʁ.dɥi/","groups":[{"pos":"adverb","senses":[{"d":"Le jour où l’on se trouve ; par extension, à l’époque actuelle.","ex":[{"t":"Aujourd’hui, il fait beau."}]}]}]},"parce que":{"own":1,"ipa":"/paʁs kə/","groups":[{"pos":"conjunction","senses":[{"d":"Introduit la cause, la raison de ce que l’on vient d’exprimer.","ex":[{"t":"Je reste parce que j’ai du travail."}]}]}]},"est-ce que":{"own":1,"ipa":"/ɛs kə/","groups":[{"pos":"locution","senses":[{"d":"Locution qui sert à poser une question sans inverser le sujet et le verbe.","ex":[{"t":"Est-ce que tu viens ?"}]}]}]}}
+          \ No newline at end of file
+          diff --git a/features/dictionary-extended.mjs b/features/dictionary-extended.mjs
+          index f8bb1d7..c97e05f 100644
+          --- a/features/dictionary-extended.mjs
+          +++ b/features/dictionary-extended.mjs
+          @@ -33,10 +33,30 @@ async function find(layer, key, fetchImpl) {
+             return null;
+           }
+
+          +// Short hand-written entries for common phrases (data/dictionary/phrases-fr.json).
+          +async function findPhrase(key, fetchImpl) {
+          +  if (!key.includes(" ") && !key.includes("'") && !key.includes("-")) return null;
+          +  try {
+          +    if (!cache.has("phrases")) {
+          +      cache.set("phrases", fetchImpl(new URL("phrases-fr.json", BASE).href).then(res => {
+          +        if (!res.ok) return {};
+          +        return res.json();
+          +      }).catch(() => { cache.delete("phrases"); return {}; }));
+          +    }
+          +    const all = await cache.get("phrases");
+          +    if (Object.hasOwn(all, key)) return { key, value: all[key] };
+          +    const wanted = fold(key);
+          +    for (const name of Object.keys(all)) if (fold(name) === wanted) return { key: name, value: all[name] };
+          +  } catch { /* fall through to the normal lookup */ }
+          +  return null;
+          +}
+          +
+           // Returns null (nothing found), { kind: "entry", word, entry } or { kind: "form", form, lemmas: [{ lemma, core?, entry? }] }.
+           export async function lookupExtended(query, { fetchImpl = globalThis.fetch, coreLookup = () => null } = {}) {
+          -  const key = String(query || "").trim().normalize("NFC").toLocaleLowerCase("fr");
+          -  if (!key || key.length > 40 || !/^[\p{L}]+(?:[-'\u2019][\p{L}]+)*$/u.test(key) || typeof fetchImpl !== "function") return null;
+          +  const key = String(query || "").trim().normalize("NFC").toLocaleLowerCase("fr").replace(/\u2019/g, "'").replace(/\s+/g, " ");
+          +  if (!key || key.length > 40 || !/^[\p{L}]+(?:[-' ][\p{L}]+)*$/u.test(key) || typeof fetchImpl !== "function") return null;
+          +  const phrase = await findPhrase(key, fetchImpl);
+          +  if (phrase) return { kind: "entry", word: phrase.key, entry: phrase.value };
+             const direct = await findAny("ext", key, fetchImpl);
+             if (direct) return { kind: "entry", word: direct.key, entry: direct.value };
+             const viaForm = await findAny("forms", key, fetchImpl);
+          diff --git a/features/dictionary-rich-view.mjs b/features/dictionary-rich-view.mjs
+          index 27304e6..2e0a2ee 100644
+          --- a/features/dictionary-rich-view.mjs
+          +++ b/features/dictionary-rich-view.mjs
+          @@ -100,7 +100,7 @@ export function renderFrenchHtml(word, entry, { showSensitive = false } = {}) {
+               (entry.derived?.length ? "<p><b>Mots d\u00e9riv\u00e9s :</b> " + escapeHtml(entry.derived.join(", ")) + "</p>" : "") +
+               (entry.related?.length ? "<p><b>Mots apparent\u00e9s :</b> " + escapeHtml(entry.related.join(", ")) + "</p>" : "") +
+               (entry.paro?.length ? "<p><b>\u00c0 ne pas confondre :</b> " + escapeHtml(entry.paro.join(", ")) + "</p>" : "") +
+          -    toggle + '<span class="fi-tag">Source : <a href="https://fr.wiktionary.org/wiki/' + encodeURIComponent(word) + '" target="_blank" rel="noopener noreferrer">Wiktionnaire</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/deed.fr" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a>) \u00b7 <a href="https://fr.wiktionary.org/wiki/' + encodeURIComponent(word) + '?action=history" target="_blank" rel="noopener noreferrer">auteurs</a> \u00b7 partag\u00e9 sous la m\u00eame licence</span></div>';
+          +    toggle + (entry.own ? '<span class="fi-tag">Texte r\u00e9dig\u00e9 pour French Academy</span></div>' : '<span class="fi-tag">Source : <a href="https://fr.wiktionary.org/wiki/' + encodeURIComponent(word) + '" target="_blank" rel="noopener noreferrer">Wiktionnaire</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/deed.fr" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a>) \u00b7 <a href="https://fr.wiktionary.org/wiki/' + encodeURIComponent(word) + '?action=history" target="_blank" rel="noopener noreferrer">auteurs</a> \u00b7 partag\u00e9 sous la m\u00eame licence</span></div>');
+           }
+
+           // ---- switch between French, English, both ----
+          diff --git a/scripts/check-dictionary-builtin-french.browser.mjs b/scripts/check-dictionary-builtin-french.browser.mjs
+          index 1097d5d..594405a 100644
+          --- a/scripts/check-dictionary-builtin-french.browser.mjs
+          +++ b/scripts/check-dictionary-builtin-french.browser.mjs
+          @@ -36,7 +36,7 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360,
+             await run("par exemple");
+             await page.waitForTimeout(1200);
+             const tp = await text();
+          -  check(/Built-in entry/.test(tp) && await page.locator("#fiAnswer .fi-english-help").count() === 0, vp.n + " phrase without a French entry keeps the built-in card");
+          +  check(/Texte rédigé pour French Academy/.test(tp) && await page.locator("#fiAnswer .fi-english-help").count() === 1, vp.n + " built-in phrase par exemple shows its French entry with English help");
+             await run("qqqzzz");
+             await page.waitForTimeout(600);
+             check(/No built-in or imported entry for/.test(await text()), vp.n + " unknown word keeps the original message");
+          diff --git a/scripts/check-dictionary-phrases.browser.mjs b/scripts/check-dictionary-phrases.browser.mjs
+          new file mode 100644
+          index 0000000..307754c
+          --- /dev/null
+          +++ b/scripts/check-dictionary-phrases.browser.mjs
+          @@ -0,0 +1,33 @@
+          +// Browser check: the hand-written built-in phrases show a French entry first (with the English help kept below).
+          +// FRENCH_ACADEMY_URL defaults to http://127.0.0.1:4173
+          +import { chromium } from "playwright";
+          +const base = process.env.FRENCH_ACADEMY_URL || "http://127.0.0.1:4173";
+          +const browser = await chromium.launch({ headless: true });
+          +let failed = 0;
+          +const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!ok) failed++; };
+          +const phrases = ["s'il vous plaît", "s’il te plaît", "en revanche", "tout à fait", "pas du tout", "de temps en temps", "en train de", "avoir besoin de", "avoir envie de", "avoir raison", "avoir tort", "il faut", "tout de suite", "à cause de", "grâce à", "en fait", "quand même", "d'accord", "ça dépend", "par exemple", "en général", "de plus", "au contraire", "aujourd'hui", "parce que", "est-ce que"];
+          +for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360, h: 800 }]) {
+          +  const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h }, serviceWorkers: "block" });
+          +  const page = await ctx.newPage();
+          +  const errors = []; page.on("pageerror", e => errors.push(e.message));
+          +  await page.goto(base, { waitUntil: "networkidle" });
+          +  await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup, { timeout: 20000 });
+          +  if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+          +  await page.locator("#hfrenchint").first().click();
+          +  await page.locator('[data-fitab="dict"]').click();
+          +  await page.locator("#fiWord").waitFor({ state: "visible" });
+          +  for (const w of phrases) {
+          +    await page.locator("#fiWord").fill(w);
+          +    await page.locator("#fiLookup").click();
+          +    let ok = true;
+          +    try { await page.locator("#fiAnswer .fi-extended").waitFor({ timeout: 8000 }); } catch { ok = false; }
+          +    const text = ok ? await page.locator("#fiAnswer").innerText() : "";
+          +    const good = ok && /Texte rédigé pour French Academy/.test(text) && /Prononciation/.test(text) && await page.locator("#fiAnswer .fi-say-row").count() === 1 && await page.locator("#fiAnswer .fi-english-help").count() === 1;
+          +    check(good, vp.n + " " + w + " shows French entry, pronunciation, buttons and English help");
+          +  }
+          +  check(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), vp.n + " no horizontal scroll");
+          +  check(errors.length === 0, vp.n + " no page errors " + errors.join("|"));
+          +  await ctx.close();
+          +}
+          +await browser.close();
+          +process.exit(failed ? 1 : 0);
+          diff --git a/sw.js b/sw.js
+          index a4f8a1b..c9cd620 100644
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,4 +1,4 @@
+          -const V="fa-v48",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+          +const V="fa-v49",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+           self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
+           self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&k!==AUD).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+           async function ranged(req,res){const h=req.headers.get("range");if(!h)return res;const b=await res.arrayBuffer(),m=/bytes=(\d+)-(\d*)/.exec(h);if(!m)return res;const s=+m[1],e=m[2]?Math.min(+m[2],b.byteLength-1):b.byteLength-1;
+          PHRASES_PATCH_EOF
+          git apply --check /tmp/phrases.patch
+          git apply /tmp/phrases.patch
+          git status --short --untracked-files=no
+          test "$(git status --short --untracked-files=no | wc -l)" -eq 6
+          test -f data/dictionary/phrases-fr.json
+          for f in features/dictionary-extended.mjs features/dictionary-rich-view.mjs scripts/check-dictionary-builtin-french.browser.mjs scripts/check-dictionary-phrases.browser.mjs sw.js; do node --check "$f" 2>/dev/null || { cp "$f" /tmp/x.mjs; node --check /tmp/x.mjs; }; done
+          grep -c 'const V="fa-v49"' sw.js
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node tools/dictionary/validate-stage-e1.mjs data/dictionary data/dictionary/common-3000.json
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173
+          node scripts/check-dictionary-phrases.browser.mjs
+          node scripts/check-dictionary-pronunciation.browser.mjs
+          node scripts/check-dictionary-builtin-french.browser.mjs
+          node scripts/check-dictionary-e1.browser.mjs
+          node scripts/check-dictionary-stage-a.browser.mjs
+          node scripts/check-french-intelligence.ui-parity.mjs
+
+      - name: Commit to a new branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- data/dictionary/phrases-fr.json features/dictionary-extended.mjs features/dictionary-rich-view.mjs scripts/check-dictionary-builtin-french.browser.mjs scripts/check-dictionary-phrases.browser.mjs sw.js
+          git diff --cached --name-only
+          test "$(git diff --cached --name-only | wc -l)" -eq 6
+          git commit -m 'Dictionary: French entries for the built-in phrases (generated)'
+          git push origin HEAD:refs/heads/feat/dictionary-phrases
