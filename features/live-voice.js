@@ -21,12 +21,19 @@
     if (!text) return;
     const box = $("faLiveTranscript");
     if (box) {
-      const p = document.createElement("p");
-      p.style.cssText = "padding:8px;background:var(--bg);border-radius:9px;white-space:pre-wrap";
-      const b = document.createElement("b"); b.textContent = who + ": ";
-      p.append(b, document.createTextNode(text)); box.appendChild(p); box.scrollTop = box.scrollHeight;
+      const p = document.createElement("article");
+      p.className = "fa-live-message";
+      const b = document.createElement("strong"); b.className = "fa-live-speaker"; b.textContent = who;
+      const body = document.createElement("div"); body.className = "fa-live-answer";
+      const formatter = bridge()?.formatAssistantText;
+      if (who.startsWith("Académie AI") && typeof formatter === "function") {
+        try { body.innerHTML = formatter(text); }
+        catch { body.textContent = text; }
+      } else body.textContent = text;
+      p.append(b, body);
+      box.appendChild(p);
     }
-    bridge()?.appendTranscript?.(who === "You" ? "user" : "assistant", text);
+    bridge()?.appendTranscript?.(who === "You" || who.startsWith("You ") ? "user" : "assistant", text);
   }
   function ensureGroqReplayControls(panel) {
     const area = panel?.querySelector("#faGroqTestArea");
