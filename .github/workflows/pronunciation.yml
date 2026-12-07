@@ -1,0 +1,274 @@
+name: Dictionary pronunciation buttons
+
+on:
+  push:
+    branches:
+      - 'main'
+
+permissions:
+  contents: write
+
+jobs:
+  pronunciation:
+    if: contains(github.event.head_commit.message, '[pronunciation]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Write and apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/pron.patch <<'PRON_PATCH_EOF'
+          diff --git a/features/dictionary-pronunciation.mjs b/features/dictionary-pronunciation.mjs
+          new file mode 100644
+          index 0000000..bb45984
+          --- /dev/null
+          +++ b/features/dictionary-pronunciation.mjs
+          @@ -0,0 +1,64 @@
+          +// Listen buttons for dictionary cards. Reuses the app's global say(text, rate) so the voice, the online fallback
+          +// and the "no sound" hint behave exactly like in the lessons.
+          +const ROW_CLASS = "fi-say-row";
+          +
+          +function speak(text, rate) {
+          +  const t = String(text || "").trim();
+          +  if (!t) return;
+          +  if (typeof globalThis.say === "function") { globalThis.say(t, rate); return; }
+          +  try {
+          +    const u = new SpeechSynthesisUtterance(t);
+          +    u.lang = "fr-FR";
+          +    u.rate = rate;
+          +    speechSynthesis.cancel();
+          +    speechSynthesis.speak(u);
+          +  } catch { /* no speech available */ }
+          +}
+          +
+          +function button(text, label, rate, caption) {
+          +  const b = document.createElement("button");
+          +  b.type = "button";
+          +  b.className = "fi-say";
+          +  b.dataset.fiSay = text;
+          +  b.dataset.fiRate = String(rate);
+          +  b.setAttribute("aria-label", label);
+          +  b.textContent = caption;
+          +  b.style.cssText = "width:auto;min-height:44px;margin:0 8px 8px 0;padding:8px 14px;border-radius:12px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;cursor:pointer";
+          +  return b;
+          +}
+          +
+          +// Adds the buttons under every dictionary headword that does not have them yet.
+          +export function addListenButtons(root) {
+          +  if (!root) return 0;
+          +  const heads = root.querySelectorAll(".fi-imported-entry > h3, .fi-answer > h3");
+          +  let added = 0;
+          +  for (const h of heads) {
+          +    if (h.nextElementSibling?.classList.contains(ROW_CLASS)) continue;
+          +    const word = h.textContent.trim();
+          +    if (!word) continue;
+          +    const row = document.createElement("div");
+          +    row.className = ROW_CLASS;
+          +    row.lang = "fr";
+          +    row.append(
+          +      button(word, "Écouter « " + word + " »", 0.85, "🔊 Écouter"),
+          +      button(word, "Écouter « " + word + " » lentement", 0.55, "🐢 Lentement")
+          +    );
+          +    h.after(row);
+          +    added++;
+          +  }
+          +  return added;
+          +}
+          +
+          +// Keeps the buttons in place while the answer is repainted (French layer, form note, sensitive toggle).
+          +export function watchPronunciation(answer) {
+          +  if (!answer || answer.dataset.fiSayWatch) return;
+          +  answer.dataset.fiSayWatch = "1";
+          +  answer.addEventListener("click", event => {
+          +    const b = event.target?.closest?.("button[data-fi-say]");
+          +    if (!b || !answer.contains(b)) return;
+          +    speak(b.dataset.fiSay, Number(b.dataset.fiRate) || 0.85);
+          +  });
+          +  const observer = new MutationObserver(() => addListenButtons(answer));
+          +  observer.observe(answer, { childList: true, subtree: true });
+          +  addListenButtons(answer);
+          +}
+          diff --git a/features/french-intelligence-compat.mjs b/features/french-intelligence-compat.mjs
+          index 6165b6a..64a8b72 100644
+          --- a/features/french-intelligence-compat.mjs
+          +++ b/features/french-intelligence-compat.mjs
+          @@ -3,6 +3,7 @@ import importedDictionary from "../data/dictionary/common-3000.json" with { type
+           import { attachRichDetail } from "./dictionary-rich-view.mjs";
+           import { renderImportedCardHtml, attachFrenchBrief } from "./dictionary-card.mjs";
+           import { attachExtendedLookup, attachBuiltinFrench } from "./dictionary-extended.mjs";
+          +import { watchPronunciation } from "./dictionary-pronunciation.mjs";
+           structuredCore.registerImportedEntries(importedDictionary);
+           import { checkSection12Rules } from "./french-section12-rules.mjs";
+           /* Exact legacy HTML renderer extracted from the golden source. Keep its output byte-stable. */
+          @@ -28,6 +29,7 @@ function rootStyle(){return `<style>
+               else if(tab==="verbs")b.innerHTML=`<div class="fi-panel"><h2>Verb conjugator · present tense</h2><input class="fi-input" id="fiVerb" value="être" placeholder="Infinitive, e.g. parler"><label class="fi-label" for="fiTense">Tense</label><select class="fi-input" id="fiTense" aria-label="Conjugation tense"><option value="present" selected>Present</option><option value="imparfait">Imparfait</option><option value="futur">Futur</option><option value="conditionnel">Conditionnel</option><option value="passé composé">Passé composé</option></select><button id="fiConjugate">Conjugate</button><div id="fiAnswer"></div></div>`;
+               else if(tab==="correct")b.innerHTML=`<div class="fi-panel"><h2>French writing checker</h2>${panel("Paste your French text","Write or paste a sentence…")}<button id="fiCheck">Check writing</button><div id="fiAnswer" class="fi-output"></div><div class="fi-note">This checks a small set of common patterns. It is not a full grammar checker and may miss errors or flag text that is valid in context.</div></div>`;
+               else b.innerHTML=`<div class="fi-panel"><h2>French grammar guide</h2><input class="fi-input" id="fiRuleSearch" placeholder="Filter rules…"><div id="fiRules">${ruleHtml(rules)}</div></div>`;
+          +    if(tab==="dict")watchPronunciation($("fiAnswer"));
+             }
+             function ruleHtml(list){return list.map((r,i)=>`<details class="fi-result"><summary><b>${esc(r.title)}</b></summary><p class="fi-output">${esc(r.body)}</p><button class="g" data-firule="${i}">Ask about this rule</button></details>`).join("");}
+             function norm(s){return String(s||"").replace(/[’‘‛ʼ＇]/g,"'").replace(/[＂“”„]/g,'"').toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().replace(/\s+/g," ");}
+          diff --git a/scripts/check-dictionary-pronunciation.browser.mjs b/scripts/check-dictionary-pronunciation.browser.mjs
+          new file mode 100644
+          index 0000000..49e9c1a
+          --- /dev/null
+          +++ b/scripts/check-dictionary-pronunciation.browser.mjs
+          @@ -0,0 +1,58 @@
+          +// Browser check: dictionary cards have Listen / Slow buttons that call the app's say() function.
+          +// FRENCH_ACADEMY_URL defaults to http://127.0.0.1:4173
+          +import { chromium } from "playwright";
+          +const base = process.env.FRENCH_ACADEMY_URL || "http://127.0.0.1:4173";
+          +const browser = await chromium.launch({ headless: true });
+          +let failed = 0;
+          +const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!ok) failed++; };
+          +for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360, h: 800 }]) {
+          +  const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h }, serviceWorkers: "block" });
+          +  const page = await ctx.newPage();
+          +  const errors = []; page.on("pageerror", e => errors.push(e.message));
+          +  await page.goto(base, { waitUntil: "networkidle" });
+          +  await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup && typeof window.say === "function", { timeout: 20000 });
+          +  await page.evaluate(() => { window.__said = []; window.say = (t, r) => window.__said.push([t, r]); });
+          +  if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+          +  await page.locator("#hfrenchint").first().click();
+          +  await page.locator('[data-fitab="dict"]').click();
+          +  await page.locator("#fiWord").waitFor({ state: "visible" });
+          +  const run = async w => { await page.locator("#fiWord").fill(w); await page.locator("#fiLookup").click(); };
+          +  const rows = () => page.locator("#fiAnswer .fi-say-row").count();
+          +  const said = () => page.evaluate(() => window.__said.slice());
+          +  // built-in word with a French entry (replaced asynchronously: the buttons must survive the repaint)
+          +  await run("manger");
+          +  await page.locator("#fiAnswer .fi-english-help").waitFor({ timeout: 10000 });
+          +  check(await rows() === 1 && await page.locator("#fiAnswer .fi-say").count() === 2, vp.n + " manger: one row with two buttons after the repaint");
+          +  await page.locator('#fiAnswer .fi-say[aria-label$="»"]').first().click();
+          +  let s = await said();
+          +  check(s.length === 1 && s[0][0] === "manger" && s[0][1] === 0.85, vp.n + " Listen speaks manger at 0.85 " + JSON.stringify(s));
+          +  await page.locator('#fiAnswer .fi-say[aria-label$="lentement"]').click();
+          +  s = await said();
+          +  check(s.length === 2 && s[1][0] === "manger" && s[1][1] === 0.55, vp.n + " Slow speaks manger at 0.55 " + JSON.stringify(s[1]));
+          +  const box = await page.locator("#fiAnswer .fi-say").first().boundingBox();
+          +  check(box && box.height >= 44, vp.n + " button is at least 44px high");
+          +  // extended word, form and phrase
+          +  await run("duralumin");
+          +  await page.locator("#fiAnswer .fi-extended").waitFor({ timeout: 10000 });
+          +  check(await rows() === 1, vp.n + " extended word duralumin has buttons");
+          +  await run("chevaux");
+          +  await page.locator("#fiAnswer .fi-extended").waitFor({ timeout: 10000 });
+          +  await page.locator("#fiAnswer .fi-say").first().click();
+          +  s = await said();
+          +  check(s[s.length - 1][0] === "cheval", vp.n + " form chevaux speaks the base word cheval");
+          +  await run("par exemple");
+          +  await page.waitForTimeout(1000);
+          +  check(await rows() >= 1, vp.n + " built-in phrase without a French entry has buttons");
+          +  await run("qqqzzz");
+          +  await page.waitForTimeout(700);
+          +  check(await rows() === 0, vp.n + " unknown word has no buttons");
+          +  // repeated lookups do not stack buttons
+          +  await run("cheval"); await page.locator("#fiAnswer .fi-imported-dictionary").waitFor(); await page.waitForTimeout(500);
+          +  await run("cheval"); await page.waitForTimeout(700);
+          +  check(await page.locator("#fiAnswer .fi-say").count() === 2, vp.n + " repeated lookups do not stack buttons");
+          +  check(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), vp.n + " no horizontal scroll");
+          +  check(errors.length === 0, vp.n + " no page errors " + errors.join("|"));
+          +  await ctx.close();
+          +}
+          +await browser.close();
+          +process.exit(failed ? 1 : 0);
+          diff --git a/scripts/check-french-intelligence.ui-parity.mjs b/scripts/check-french-intelligence.ui-parity.mjs
+          index 7f45a5c..1e14cb5 100644
+          --- a/scripts/check-french-intelligence.ui-parity.mjs
+          +++ b/scripts/check-french-intelligence.ui-parity.mjs
+          @@ -8,6 +8,7 @@ const DELIBERATE_DIFFERENCES={
+            "dictionary-notes":{reason:"The pays and enfant entries now state the specified grammatical gender and article usage.",examples:["pays","enfant"]},
+            "dictionary-stage-a":{reason:"Unknown terms are checked against the imported local dictionary; when still unresolved, the interface explicitly says no built-in or imported entry matched, avoids fabricating a definition, and offers deterministic suggestions plus trusted reference links.",examples:["unknown-word-xyz"]},
+            "dictionary-french-first":{reason:"Hand-written built-in words that also have a French Wiktionnaire entry now show that French entry first, with the English meaning, example and usage kept below it under an In English heading; words without a French entry keep the unchanged built-in card.",examples:["bonjour","école","amour"]},
+          + "dictionary-pronunciation":{reason:"Dictionary cards for words that have an entry now show a Listen and a Slow button under the headword; both call the app speech function that the lessons already use. Unknown words show no buttons.",examples:["bonjour","école","s'il vous plaît"]},
+            "writing-capitalization":{reason:"Sentence-initial capitalization is preserved in corrections and hyphenated compounds are protected.",examples:["Je suis 20 ans","Sa va bien","Beacoup de gens arrivent.","Bonjor, madame.","BONJOR !","Merçi beaucoup.","Son va-et-vient constant m'inquiète."]},
+            "section12-writing":{reason:"The compatibility Writing checker preserves the legacy first pass, then renders span-accurate, keyboard-accessible Section 12 highlights, explanations and per-correction Apply actions for NR-02 through NR-12.",examples:["Je leurs ai dit de partir","un vieux homme","Il à mangé et elle et fatiguée.","Je suis 20 ans et il et fatigué.","Ou est le marché ?","Ils son contents.","sa dépend","Nous allons a le marché","<script>alert(1)</script> Je leurs ai dit"]},
+            "conjugate-selector":{reason:"The Conjugate panel exposes Lexique-verified and rule-generated imparfait, futur, conditionnel and passé composé choices, labels rule-generated output, and preserves the default present output.",examples:["present","imparfait","futur","conditionnel","passé composé"]},
+          @@ -57,7 +58,7 @@ try{
+            const asks=["Explain ne … pas","When do I use tu and vous?","Explain passé composé","Why is maison feminine?","What is the best way to learn the language?","How do I write a message?","Comment utiliser dans et en ?","How do I say my age?"];
+            for(const q of asks){for(const p of Object.values(pages))await clickTab(p,"ask");for(const p of Object.values(pages)){await p.locator("#fiInput").fill(q);await p.locator("#fiAsk").click();}const category=["What is the best way to learn the language?","How do I write a message?","Comment utiliser dans et en ?"].includes(q)?"age-substring-guard":null;await compareState("ask input "+JSON.stringify(q),category);if(category)await assertCompatText(/I can answer|I couldn't match|Try asking/i,"non-age question uses normal fallback");}
+            const dictionary=["bonjour","école","s'il vous plaît","amour","unknown-word-xyz","pays","enfant"];
+          - for(const q of dictionary){for(const p of Object.values(pages))await clickTab(p,"dict");for(const p of Object.values(pages)){await p.locator("#fiWord").fill(q);await p.locator("#fiLookup").click();}await compareState("dictionary input "+JSON.stringify(q),["pays","enfant"].includes(q)?["dictionary-notes","dictionary-french-first"]:q==="unknown-word-xyz"?"dictionary-stage-a":q==="s'il vous plaît"?null:"dictionary-french-first");if(q==="pays")await assertCompatText(/Always masculine: un pays/,"pays usage note");if(q==="enfant")await assertCompatText(/same for boys and girls/,"enfant usage note");}
+          + for(const q of dictionary){for(const p of Object.values(pages))await clickTab(p,"dict");for(const p of Object.values(pages)){await p.locator("#fiWord").fill(q);await p.locator("#fiLookup").click();}await compareState("dictionary input "+JSON.stringify(q),["pays","enfant"].includes(q)?["dictionary-notes","dictionary-french-first","dictionary-pronunciation"]:q==="unknown-word-xyz"?"dictionary-stage-a":q==="s'il vous plaît"?"dictionary-pronunciation":["dictionary-french-first","dictionary-pronunciation"]);if(q==="pays")await assertCompatText(/Always masculine: un pays/,"pays usage note");if(q==="enfant")await assertCompatText(/same for boys and girls/,"enfant usage note");}
+            const translations=["Bonjour","Merci","Thank you","Je suis étudiant","unknown phrase xyz","J’ai besoin d’aide","Je suis fatiguée.","Bonjour madame"];
+            for(const q of translations){for(const p of Object.values(pages))await clickTab(p,"translate");for(const p of Object.values(pages)){await p.locator("#fiInput").fill(q);await p.locator("#fiTranslate").click();}await compareState("French-to-English input "+JSON.stringify(q),"translation-coverage");if(q==="Je suis étudiant"){await assertCompatText(/Ambiguous — no full translation offered/,"partial translation must be ambiguous");assert.doesNotMatch(await pages.compat.locator("#fiAnswer").innerText(),/I am student/);}}
+            const verbs=["être","avoir","aller","faire","venir","prendre","pouvoir","vouloir","devoir","savoir","dire","écrire","lire","boire","dormir","partir","sortir","mettre","recevoir","ouvrir","croire","courir","connaître","comprendre","apprendre","surprendre","reprendre","voir","vivre","suivre","tenir","obtenir","devenir","revenir","retenir","mourir","promettre","permettre","remettre","conduire","envoyer","acheter","lever","préférer","espérer","appeler","jeter","payer","voyager","changer","partager","ranger","lancer","placer","avancer","finir","choisir","réussir","grandir","remplir","obéir","réfléchir","vendre","attendre","entendre","répondre","perdre","rendre","descendre","parler","manger","commencer","hiver","super","hier","soir","livre","noir","mère"];
+          @@ -69,7 +70,7 @@ try{
+            for(const q of ["","negation","verb","past","agreement","conditional","nonexistent-rule"]){for(const p of Object.values(pages))await p.locator("#fiRuleSearch").fill(q);await compareState("grammar filter "+JSON.stringify(q));if(q==="negation"){await assertCompatText(/J'ai décidé de ne pas partir/,"new negation example");const legacyText=await pages.legacy.locator("#app").evaluate(app=>{app.querySelectorAll("details").forEach(details=>{details.open=true;});return app.textContent||"";});assert.match(legacyText,/Il faut ne pas oublier\./,"legacy negation example");}}
+            for(const p of Object.values(pages)){await clickTab(p,"ask");await p.locator("#fiHome").focus();await p.keyboard.press("Tab");}await compareState("keyboard Tab focus from home button");
+            for(const p of Object.values(pages))await p.keyboard.press("Enter");await compareState("keyboard Enter activates focused tab");
+          - for(const p of Object.values(pages)){await clickTab(p,"dict");await p.locator("#fiWord").fill("bonjour");await p.locator("#fiWord").press("Enter");}await compareState("keyboard Enter submits dictionary lookup","dictionary-french-first");
+          + for(const p of Object.values(pages)){await clickTab(p,"dict");await p.locator("#fiWord").fill("bonjour");await p.locator("#fiWord").press("Enter");}await compareState("keyboard Enter submits dictionary lookup",["dictionary-french-first","dictionary-pronunciation"]);
+            for(const p of Object.values(pages))await p.locator("#fiHome").click();await compareState("back-to-home");
+            if(differences){console.error("UNAPPROVED CHECKPOINT DETAILS "+JSON.stringify(details,null,2));}
+            assert.equal(differences,0,"unlisted legacy/compat UI differences must fail");
+          diff --git a/sw.js b/sw.js
+          index b960eb0..a4f8a1b 100644
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,4 +1,4 @@
+          -const V="fa-v47",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+          +const V="fa-v48",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+           self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
+           self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&k!==AUD).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+           async function ranged(req,res){const h=req.headers.get("range");if(!h)return res;const b=await res.arrayBuffer(),m=/bytes=(\d+)-(\d*)/.exec(h);if(!m)return res;const s=+m[1],e=m[2]?Math.min(+m[2],b.byteLength-1):b.byteLength-1;
+          PRON_PATCH_EOF
+          git apply --check /tmp/pron.patch
+          git apply /tmp/pron.patch
+          git status --short --untracked-files=no
+          test "$(git status --short --untracked-files=no | wc -l)" -eq 3
+          test -f features/dictionary-pronunciation.mjs
+          test -f scripts/check-dictionary-pronunciation.browser.mjs
+          for f in features/dictionary-pronunciation.mjs features/french-intelligence-compat.mjs scripts/check-french-intelligence.ui-parity.mjs scripts/check-dictionary-pronunciation.browser.mjs sw.js; do node --check "$f"; done
+          grep -c 'const V="fa-v48"' sw.js
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node tools/dictionary/validate-stage-e1.mjs data/dictionary data/dictionary/common-3000.json
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173
+          node scripts/check-dictionary-pronunciation.browser.mjs
+          node scripts/check-dictionary-builtin-french.browser.mjs
+          node scripts/check-dictionary-e1.browser.mjs
+          node scripts/check-dictionary-stage-a.browser.mjs
+          node scripts/check-french-intelligence.ui-parity.mjs
+
+      - name: Commit to a new branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- features/dictionary-pronunciation.mjs features/french-intelligence-compat.mjs scripts/check-french-intelligence.ui-parity.mjs scripts/check-dictionary-pronunciation.browser.mjs sw.js
+          git diff --cached --name-only
+          test "$(git diff --cached --name-only | wc -l)" -eq 5
+          git commit -m 'Dictionary: listen buttons for pronunciation (generated)'
+          git push origin HEAD:refs/heads/feat/dictionary-pronunciation
