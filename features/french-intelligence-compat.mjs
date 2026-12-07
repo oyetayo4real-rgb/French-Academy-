@@ -3,6 +3,7 @@ import importedDictionary from "../data/dictionary/common-3000.json" with { type
 import { attachRichDetail } from "./dictionary-rich-view.mjs";
 import { renderImportedCardHtml, attachFrenchBrief } from "./dictionary-card.mjs";
 import { attachExtendedLookup, attachBuiltinFrench } from "./dictionary-extended.mjs";
+import { watchPronunciation } from "./dictionary-pronunciation.mjs";
 structuredCore.registerImportedEntries(importedDictionary);
 import { checkSection12Rules } from "./french-section12-rules.mjs";
 /* Exact legacy HTML renderer extracted from the golden source. Keep its output byte-stable. */
@@ -28,6 +29,7 @@ function rootStyle(){return `<style>
     else if(tab==="verbs")b.innerHTML=`<div class="fi-panel"><h2>Verb conjugator · present tense</h2><input class="fi-input" id="fiVerb" value="être" placeholder="Infinitive, e.g. parler"><label class="fi-label" for="fiTense">Tense</label><select class="fi-input" id="fiTense" aria-label="Conjugation tense"><option value="present" selected>Present</option><option value="imparfait">Imparfait</option><option value="futur">Futur</option><option value="conditionnel">Conditionnel</option><option value="passé composé">Passé composé</option></select><button id="fiConjugate">Conjugate</button><div id="fiAnswer"></div></div>`;
     else if(tab==="correct")b.innerHTML=`<div class="fi-panel"><h2>French writing checker</h2>${panel("Paste your French text","Write or paste a sentence…")}<button id="fiCheck">Check writing</button><div id="fiAnswer" class="fi-output"></div><div class="fi-note">This checks a small set of common patterns. It is not a full grammar checker and may miss errors or flag text that is valid in context.</div></div>`;
     else b.innerHTML=`<div class="fi-panel"><h2>French grammar guide</h2><input class="fi-input" id="fiRuleSearch" placeholder="Filter rules…"><div id="fiRules">${ruleHtml(rules)}</div></div>`;
+    if(tab==="dict")watchPronunciation($("fiAnswer"));
   }
   function ruleHtml(list){return list.map((r,i)=>`<details class="fi-result"><summary><b>${esc(r.title)}</b></summary><p class="fi-output">${esc(r.body)}</p><button class="g" data-firule="${i}">Ask about this rule</button></details>`).join("");}
   function norm(s){return String(s||"").replace(/[’‘‛ʼ＇]/g,"'").replace(/[＂“”„]/g,'"').toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().replace(/\s+/g," ");}
