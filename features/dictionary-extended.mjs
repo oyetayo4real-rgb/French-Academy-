@@ -83,3 +83,24 @@ export async function attachExtendedLookup(container, query, { coreLookup, rende
     return result;
   } catch { return null; /* the original "no entry" message stays */ }
 }
+
+// French-first card for the hand-written built-in words (demain, manger...). The English help stays below the French entry.
+// Runs after the built-in card is shown; if no French entry exists the built-in card is left as it is.
+export async function attachBuiltinFrench(container, query, { englishHtml = "", fetchImpl = globalThis.fetch } = {}) {
+  try {
+    if (!container) return null;
+    const marker = container.firstElementChild;
+    const result = await lookupExtended(query, { fetchImpl, coreLookup: () => null });
+    if (!result || container.firstElementChild !== marker) return null;
+    let showSensitive = false;
+    const english = englishHtml ? '<section class="fi-english-help"><h4 lang="en">In English</h4>' + englishHtml + "</section>" : "";
+    const paint = () => {
+      container.innerHTML = renderExtendedHtml(result, { showSensitive }).replace(/<\/div>$/, english + "</div>");
+      container.firstElementChild?.addEventListener("change", event => {
+        if (event.target?.hasAttribute?.("data-firich-sensitive") && !event.target.closest(".fi-rich-host")) { showSensitive = event.target.checked; paint(); }
+      });
+    };
+    paint();
+    return result;
+  } catch { return null; /* the built-in card stays */ }
+}
