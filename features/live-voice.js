@@ -48,6 +48,15 @@
       replay.textContent = "🔊 Play Groq response";
       area.appendChild(replay);
     }
+    if (!$("faGroqSpeechProbe")) {
+      const probe = document.createElement("button");
+      probe.id = "faGroqSpeechProbe";
+      probe.type = "button";
+      probe.className = "g";
+      probe.style.marginTop = "8px";
+      probe.textContent = "Test short French voice";
+      area.appendChild(probe);
+    }
     if (!$("faGroqSpeechDiagnostics")) {
       const diagnostics = document.createElement("p");
       diagnostics.id = "faGroqSpeechDiagnostics";
@@ -594,6 +603,15 @@
     if (event.target?.id === "faLiveStart") start();
     if (event.target?.id === "faLiveStop") stop();
     if (event.target?.id === "faGroqTest") stagingGroqTest();
+    if (event.target?.id === "faGroqSpeechProbe") {
+      primeSpeechFromGesture();
+      speechDiagnostic("Short French voice test requested. Expected phrase: Bonjour. Comment ça va ?");
+      void speak("Bonjour. Comment ça va ?", "fr").then(spoken => {
+        if (!spoken) status("The short French voice test did not start successfully. Read the speech diagnostics.", true);
+        else status("The browser completed the short French voice test. Please confirm whether you heard it.");
+      });
+      return;
+    }
     if (event.target?.id === "faGroqTestReplay" && stagingLastResponse) {
       primeSpeechFromGesture();
       speechDiagnostic("Manual replay requested from a direct button tap.");
