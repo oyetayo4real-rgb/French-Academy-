@@ -36,7 +36,7 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360, 
   await run("par exemple");
   await page.waitForTimeout(1200);
   const tp = await text();
-  check(/Built-in entry/.test(tp) && await page.locator("#fiAnswer .fi-english-help").count() === 0, vp.n + " phrase without a French entry keeps the built-in card");
+  check(/Texte rédigé pour French Academy/.test(tp) && await page.locator("#fiAnswer .fi-english-help").count() === 1, vp.n + " built-in phrase par exemple shows its French entry with English help");
   await run("qqqzzz");
   await page.waitForTimeout(600);
   check(/No built-in or imported entry for/.test(await text()), vp.n + " unknown word keeps the original message");
