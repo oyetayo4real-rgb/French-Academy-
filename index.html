@@ -51,6 +51,7 @@ input.inp,select.inp{width:100%;font:inherit;padding:11px;margin:6px 0;border-ra
 
 </style></head><body><header></header>
 <div class="w" id="app"></div>
+<script src="/runtime-config.js"></script>
 <script>
 const PASS=70;
 const L=[
@@ -473,9 +474,13 @@ function grammarView(){
   draw("");el("gq").oninput=e=>draw(e.target.value.toLowerCase().trim());el("bk").onclick=()=>{view="home";render()};
 }
 /* ===================== BACKEND (Supabase REST, no library) ===================== */
-const SBURL="https://zzphvgkooaylxurwrlqx.supabase.co",SBKEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inp6cGh2Z2tvb2F5bHh1cndybHF4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1NzMyODMsImV4cCI6MjEwNzE0OTI4M30.cV0X9duSpLx7rf3LenBvaMEX6I4Lua-xumqPKDhqx-k",PUB=SBURL+"/storage/v1/object/public/lesson-audio/";
+const FA_CONFIG=window.FA_CONFIG;if(!FA_CONFIG||!FA_CONFIG.supabaseUrl||!FA_CONFIG.supabaseAnonKey)throw new Error("Backend configuration missing; refusing to connect.");const SBURL=FA_CONFIG.supabaseUrl,SBKEY=FA_CONFIG.supabaseAnonKey,PUB=SBURL+"/storage/v1/object/public/lesson-audio/";
 let AUTH=null,PROF=null,MY={classes:[],assign:[],live:[],clips:{}},clipAu=null,syncMsg="",stm=null,dirty=false,deferred=null,warm=new Set();
 try{AUTH=JSON.parse(localStorage.getItem("fa_auth")||"null");PROF=JSON.parse(localStorage.getItem("fa_prof")||"null");const m=JSON.parse(localStorage.getItem("fa_my")||"null");if(m)MY={...MY,...m}}catch(e){}
+function faJwtClaims(token){try{const part=String(token||"").split(".")[1];if(!part)return null;const raw=part.replace(/-/g,"+").replace(/_/g,"/");return JSON.parse(atob(raw+"=".repeat((4-raw.length%4)%4)))}catch(e){return null}}
+function faTokenBelongsToBackend(token){const claims=faJwtClaims(token);if(!claims)return false;const expected=new URL(SBURL).hostname;let issuerHost="";try{issuerHost=new URL(claims.iss||"").hostname}catch(e){}const tokenProject=String(claims.ref||issuerHost.split(".")[0]||"");return tokenProject===expected.split(".")[0]&&(!issuerHost||issuerHost===expected)}
+if(AUTH&&AUTH.access_token&&!faTokenBelongsToBackend(AUTH.access_token)){AUTH=null;PROF=null;["fa_auth","fa_prof","fa_my"].forEach(k=>localStorage.removeItem(k));}
+
 const escA=s=>esc(String(s==null?"":s)).replace(/"/g,"&quot;"),online=()=>navigator.onLine!==false,isLect=()=>!!(PROF&&PROF.role==="lecturer"),store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 function setAuth(j){AUTH={access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at||Math.floor(Date.now()/1000)+(j.expires_in||3600),user:j.user||(AUTH&&AUTH.user)};store("fa_auth",AUTH)}
 async function refreshTok(){if(!AUTH||!AUTH.refresh_token||!online())return;if(AUTH.expires_at*1000-Date.now()>60000)return;
@@ -820,13 +825,13 @@ async function refreshAll(){try{const p=await api("/rest/v1/profiles?id=eq."+AUT
   await pullState();await Promise.all([loadClips(),loadMine()]);dirty=true;syncNow()}
 const EMBED=(()=>{try{return window.self!==window.top}catch(e){return true}})();
 const guestOk=()=>{try{return !!localStorage.getItem("fa_guest")||EMBED}catch(e){return EMBED}};
-function boot(){if("serviceWorker" in navigator&&/^https?:/.test(location.protocol)){const had=!!navigator.serviceWorker.controller;let rl=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!rl){rl=true;location.reload()}});navigator.serviceWorker.register("/sw.js").then(g=>{try{g.update()}catch(e){}}).catch(()=>{})}if(recoverFromHash()){recoverView();return}
+function boot(){if("serviceWorker" in navigator&&/^https?:/.test(location.protocol)){navigator.serviceWorker.register("/sw.js").catch(()=>{})}if(recoverFromHash()){recoverView();return}
   if(AUTH&&AUTH.user&&PROF){setUserStorage();view=isLect()?"dash":"home";render();if(online())refreshAll()}
   else if(AUTH&&AUTH.user){afterLogin("")}
   else if(guestOk()){view="home";render()}else{let seen=null;try{seen=localStorage.getItem("fa_seen")}catch(e){}view=seen?"auth":"landing";render()}}
 boot();
 
-</script><script type="module" src="/features/french-intelligence-compat.mjs"></script><script src="/features/ai-classroom.js?v=20261017-2" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>AI Tutor and Dictionary could not load their feature script. Please reload this page or open it in Chrome.</div>')"></script><footer id="lexique-credits" aria-labelledby="lexique-credits-title" style="box-sizing:border-box;max-width:1120px;width:calc(100% - 32px);margin:24px auto 36px;padding:18px 20px;border:1px solid rgba(127,127,127,.28);border-radius:14px;font-size:14px;line-height:1.6;color:inherit">
+</script><script type="module" src="/features/french-intelligence-compat.mjs"></script><script src="/features/ai-classroom.js?v=pr35-readable-output-20261207" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>AI Tutor and Dictionary could not load their feature script. Please reload this page or open it in Chrome.</div>')"></script><script src="/features/live-voice.js?v=pr35-french-speech-probe-20261207" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>Live Conversation could not load its voice module. Please reload this page.</div>')"></script><footer id="lexique-credits" aria-labelledby="lexique-credits-title" style="box-sizing:border-box;max-width:1120px;width:calc(100% - 32px);margin:24px auto 36px;padding:18px 20px;border:1px solid rgba(127,127,127,.28);border-radius:14px;font-size:14px;line-height:1.6;color:inherit">
   <h2 id="lexique-credits-title" style="font-size:1rem;margin:0 0 8px">Credits &amp; data licence</h2>
   <p style="margin:0 0 8px">Vocabulary data adapted from <a href="https://www.lexique.org/" target="_blank" rel="noopener noreferrer">Lexique 3.83</a>, by Boris New and Christophe Pallier. Lexique-derived lexical data is licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)</a>.</p>
   <p style="margin:0 0 8px">The built-in Stage A dictionary contains 3,000 imported lemmas with English glosses from the <a href="https://kaikki.org/dictionary/French/" target="_blank" rel="noopener noreferrer">kaikki.org French extract of English Wiktionary</a> (Wiktionary dump 2026-10-01; extract 2026-10-30). Entries are selected by Lexique 3.83 combined books-and-films lemma frequency, filtered to nouns, verbs, adjectives and adverbs, and marked as imported. Changes made: up to three English glosses per entry were cleaned of source markup and capped at 90 characters; selected feminine and plural forms were retained; no example sentences were imported. The adapted Wiktionary-derived data is shared under CC BY-SA 4.0 with source attribution, a licence link, modification notice and share-alike terms.</p>
