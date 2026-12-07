@@ -33,10 +33,30 @@ async function find(layer, key, fetchImpl) {
   return null;
 }
 
+// Short hand-written entries for common phrases (data/dictionary/phrases-fr.json).
+async function findPhrase(key, fetchImpl) {
+  if (!key.includes(" ") && !key.includes("'") && !key.includes("-")) return null;
+  try {
+    if (!cache.has("phrases")) {
+      cache.set("phrases", fetchImpl(new URL("phrases-fr.json", BASE).href).then(res => {
+        if (!res.ok) return {};
+        return res.json();
+      }).catch(() => { cache.delete("phrases"); return {}; }));
+    }
+    const all = await cache.get("phrases");
+    if (Object.hasOwn(all, key)) return { key, value: all[key] };
+    const wanted = fold(key);
+    for (const name of Object.keys(all)) if (fold(name) === wanted) return { key: name, value: all[name] };
+  } catch { /* fall through to the normal lookup */ }
+  return null;
+}
+
 // Returns null (nothing found), { kind: "entry", word, entry } or { kind: "form", form, lemmas: [{ lemma, core?, entry? }] }.
 export async function lookupExtended(query, { fetchImpl = globalThis.fetch, coreLookup = () => null } = {}) {
-  const key = String(query || "").trim().normalize("NFC").toLocaleLowerCase("fr");
-  if (!key || key.length > 40 || !/^[\p{L}]+(?:[-'\u2019][\p{L}]+)*$/u.test(key) || typeof fetchImpl !== "function") return null;
+  const key = String(query || "").trim().normalize("NFC").toLocaleLowerCase("fr").replace(/\u2019/g, "'").replace(/\s+/g, " ");
+  if (!key || key.length > 40 || !/^[\p{L}]+(?:[-' ][\p{L}]+)*$/u.test(key) || typeof fetchImpl !== "function") return null;
+  const phrase = await findPhrase(key, fetchImpl);
+  if (phrase) return { kind: "entry", word: phrase.key, entry: phrase.value };
   const direct = await findAny("ext", key, fetchImpl);
   if (direct) return { kind: "entry", word: direct.key, entry: direct.value };
   const viaForm = await findAny("forms", key, fetchImpl);

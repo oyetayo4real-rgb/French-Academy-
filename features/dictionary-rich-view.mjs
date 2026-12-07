@@ -100,7 +100,7 @@ export function renderFrenchHtml(word, entry, { showSensitive = false } = {}) {
     (entry.derived?.length ? "<p><b>Mots d\u00e9riv\u00e9s :</b> " + escapeHtml(entry.derived.join(", ")) + "</p>" : "") +
     (entry.related?.length ? "<p><b>Mots apparent\u00e9s :</b> " + escapeHtml(entry.related.join(", ")) + "</p>" : "") +
     (entry.paro?.length ? "<p><b>\u00c0 ne pas confondre :</b> " + escapeHtml(entry.paro.join(", ")) + "</p>" : "") +
-    toggle + '<span class="fi-tag">Source : <a href="https://fr.wiktionary.org/wiki/' + encodeURIComponent(word) + '" target="_blank" rel="noopener noreferrer">Wiktionnaire</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/deed.fr" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a>) \u00b7 <a href="https://fr.wiktionary.org/wiki/' + encodeURIComponent(word) + '?action=history" target="_blank" rel="noopener noreferrer">auteurs</a> \u00b7 partag\u00e9 sous la m\u00eame licence</span></div>';
+    toggle + (entry.own ? '<span class="fi-tag">Texte r\u00e9dig\u00e9 pour French Academy</span></div>' : '<span class="fi-tag">Source : <a href="https://fr.wiktionary.org/wiki/' + encodeURIComponent(word) + '" target="_blank" rel="noopener noreferrer">Wiktionnaire</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/deed.fr" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a>) \u00b7 <a href="https://fr.wiktionary.org/wiki/' + encodeURIComponent(word) + '?action=history" target="_blank" rel="noopener noreferrer">auteurs</a> \u00b7 partag\u00e9 sous la m\u00eame licence</span></div>');
 }
 
 // ---- switch between French, English, both ----
