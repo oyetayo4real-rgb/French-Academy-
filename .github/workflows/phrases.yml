@@ -153,7 +153,7 @@ jobs:
           git apply --check /tmp/phrases.patch
           git apply /tmp/phrases.patch
           git status --short --untracked-files=no
-          test "$(git status --short --untracked-files=no | wc -l)" -eq 6
+          test "$(git status --short --untracked-files=no | wc -l)" -eq 4
           test -f data/dictionary/phrases-fr.json
           for f in features/dictionary-extended.mjs features/dictionary-rich-view.mjs scripts/check-dictionary-builtin-french.browser.mjs scripts/check-dictionary-phrases.browser.mjs sw.js; do node --check "$f" 2>/dev/null || { cp "$f" /tmp/x.mjs; node --check /tmp/x.mjs; }; done
           grep -c 'const V="fa-v49"' sw.js
