@@ -30,9 +30,17 @@ for (const word of Object.keys(common)) {
   const raw = common[word];
   const en = String(Array.isArray(raw) ? raw[0] : "").split(";")[0].trim().slice(0, 60);
   if (!en) continue;
-  out.push({ w: word, ipa: e.ipa || "", pos: g.pos, d, en });
+  // One short example sentence that contains the word exactly (used for the fill-in-the-blank questions).
+  const esc = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const hit = new RegExp("(?<![\\p{L}])" + esc + "(?![\\p{L}])", "iu");
+  let x = "";
+  for (const grp of e.groups || []) for (const s2 of grp.senses || []) {
+    if (x || s2.sens) continue;
+    for (const ex of s2.ex || []) { const t = String(ex.t || "").trim().replace(/\s+/g, " "); if (t.length >= 18 && t.length <= 110 && hit.test(t) && !/[<>{}\[\]]/.test(t)) { x = t; break; } }
+  }
+  out.push(x ? { w: word, ipa: e.ipa || "", pos: g.pos, d, en, x } : { w: word, ipa: e.ipa || "", pos: g.pos, d, en });
 }
 fs.writeFileSync(path.join(root, "practice-fr.json"), JSON.stringify(out));
 const byPos = {};
 for (const x of out) byPos[x.pos] = (byPos[x.pos] || 0) + 1;
-console.log("PRACTICE BUILT: " + JSON.stringify({ words: out.length, byPos, bytes: fs.statSync(path.join(root, "practice-fr.json")).size }));
+console.log("PRACTICE BUILT: " + JSON.stringify({ words: out.length, withExample: out.filter(x => x.x).length, byPos, bytes: fs.statSync(path.join(root, "practice-fr.json")).size }));
