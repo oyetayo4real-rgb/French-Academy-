@@ -1,0 +1,405 @@
+name: App features hub
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/hub-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  hub-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Write and apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/hub.patch <<'HUB_PATCH_EOF'
+          diff --git a/features/app-hub.mjs b/features/app-hub.mjs
+          new file mode 100644
+          index 0000000..6be6b5b
+          --- /dev/null
+          +++ b/features/app-hub.mjs
+          @@ -0,0 +1,145 @@
+          +// "All features": one page that lists everything the app can do, with a button for each.
+          +// It adds a card to the home screen and opens a full-screen list. Every tile calls an existing button or card of the app.
+          +const SECTIONS = [
+          +  { t: "Apprendre", items: [
+          +    { i: "📚", n: "Levels A1 → C2", d: "Lessons and tests from beginner to advanced. Pass a test to unlock the next one.", act: { scroll: ".lv" } },
+          +    { i: "🃏", n: "Flashcards", d: "Review the words that are due today.", act: { click: "hf" } },
+          +    { i: "❌", n: "Mistakes", d: "Replay the questions you got wrong.", act: { click: "hm" } },
+          +    { i: "🔤", n: "Verb trainer", d: "Practise verb forms.", act: { click: "hv" } },
+          +    { i: "📘", n: "Grammar", d: "A short guide to French grammar.", act: { click: "hg" } }
+          +  ] },
+          +  { t: "Parler et écouter", items: [
+          +    { i: "🗣️", n: "Speaking lab", d: "Listen, repeat and practise speaking.", act: { click: "hs" } },
+          +    { i: "🤖", n: "AI French tutor", d: "Chat with the tutor, ask questions and get corrections.", act: { click: "htutor" } },
+          +    { i: "🔊", n: "Sound check", d: "Test and choose the French voice on your phone.", act: { scrollText: ["Sound check"] } }
+          +  ] },
+          +  { t: "Dictionnaire et outils", items: [
+          +    { i: "📖", n: "Dictionary (French first)", d: "About 35,000 words with French definitions, pronunciation and a listen button.", act: { fi: "dict" } },
+          +    { i: "🎯", n: "Practice and word of the day", d: "Word of the day, four quiz types, a daily streak and a review of the words you missed.", act: { fi: "dict", practice: true } },
+          +    { i: "💬", n: "Ask and explain", d: "Grammar and language questions. No API key needed.", act: { fi: "ask" } },
+          +    { i: "🌍", n: "Translate", d: "Phrase-based translation support.", act: { fi: "translate" } },
+          +    { i: "🔤", n: "Conjugate", d: "Verb forms in several tenses.", act: { fi: "verbs" } },
+          +    { i: "✍️", n: "Writing check", d: "Catch common mistakes in your French.", act: { fi: "correct" } },
+          +    { i: "📘", n: "Grammar guide", d: "Searchable grammar rules.", act: { fi: "grammar" } },
+          +    { i: "🧠", n: "Dictionary and translation (AI)", d: "The AI-powered dictionary and translator.", act: { click: "hdict" } }
+          +  ] },
+          +  { t: "Classes et sessions en direct", items: [
+          +    { i: "👥", n: "My classes", d: "Join a class with its code. Each class has a video room 📹, an audio room 🎧 and recordings 🎞.", act: { scrollText: ["My classes", "Save your progress"] } },
+          +    { i: "📅", n: "Live sessions", d: "Sessions your lecturer schedules appear on the home page once you have joined a class.", act: { scrollText: ["Live sessions", "Upcoming", "My classes", "Save your progress"] } },
+          +    { i: "📌", n: "Assignments", d: "Work set by your lecturer, with due dates.", act: { scrollText: ["Assignments", "My classes", "Save your progress"] } },
+          +    { i: "📊", n: "Lecturer dashboard", d: "For lecturers: classes, students and assignments.", act: { click: "tdash" }, only: "tdash" }
+          +  ] },
+          +  { t: "Compte et application", items: [
+          +    { i: "👤", n: "Account and sign in", d: "Save your progress on every device.", act: { click: "tacc" } },
+          +    { i: "📲", n: "Install on your home screen", d: "Open the app like any other app on your phone.", act: { click: "tinst" , scrollText: ["Install on your home screen"] }, only: "install" }
+          +  ] }
+          +];
+          +
+          +const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+          +const byId = id => document.getElementById(id);
+          +const wait = ms => new Promise(r => setTimeout(r, ms));
+          +function findCard(texts) {
+          +  const cards = [...document.querySelectorAll("#app .card")];
+          +  for (const t of texts) { const c = cards.find(x => x.textContent.includes(t)); if (c) return c; }
+          +  return null;
+          +}
+          +function flash(el) {
+          +  el.scrollIntoView({ behavior: "smooth", block: "center" });
+          +  const old = el.style.outline;
+          +  el.style.outline = "3px solid var(--ac, #1d4ed8)";
+          +  setTimeout(() => { el.style.outline = old; }, 2200);
+          +}
+          +function available(item) {
+          +  const a = item.act;
+          +  if (item.only === "tdash") return !!byId("tdash");
+          +  if (item.only === "install") return !!byId("tinst") || !!findCard(a.scrollText);
+          +  if (a.click && !a.scrollText) return !!byId(a.click);
+          +  if (a.fi) return !!byId("hfrenchint");
+          +  if (a.scroll) return !!document.querySelector("#app " + a.scroll);
+          +  if (a.scrollText) return !!findCard(a.scrollText);
+          +  return false;
+          +}
+          +async function run(item) {
+          +  const a = item.act;
+          +  if (a.click && byId(a.click)) { byId(a.click).click(); return true; }
+          +  if (a.fi) {
+          +    byId("hfrenchint")?.click();
+          +    for (let i = 0; i < 40; i++) { const tab = document.querySelector('[data-fitab="' + a.fi + '"]'); if (tab) { tab.click(); break; } await wait(100); }
+          +    if (a.practice) {
+          +      for (let i = 0; i < 60; i++) { const s = document.querySelector(".fi-practice summary"); if (s) { const d = s.parentElement; if (!d.open) s.click(); d.scrollIntoView({ block: "start" }); break; } await wait(100); }
+          +    }
+          +    return true;
+          +  }
+          +  if (a.scroll) { const el = document.querySelector("#app " + a.scroll); if (el) { flash(el); return true; } }
+          +  if (a.scrollText) { const el = findCard(a.scrollText); if (el) { flash(el); return true; } }
+          +  return false;
+          +}
+          +
+          +let opener = null;
+          +function close(overlay) {
+          +  overlay.remove();
+          +  document.removeEventListener("keydown", overlay._esc, true);
+          +  document.documentElement.style.overflow = overlay._overflow || "";
+          +  (opener && opener.isConnected ? opener : byId("hhub"))?.focus?.();
+          +}
+          +
+          +export function openHub() {
+          +  if (byId("faHub")) return;
+          +  const overlay = document.createElement("div");
+          +  overlay.id = "faHub";
+          +  overlay.setAttribute("role", "dialog");
+          +  overlay.setAttribute("aria-modal", "true");
+          +  overlay.setAttribute("aria-labelledby", "faHubTitle");
+          +  overlay.style.cssText = "position:fixed;inset:0;z-index:9999;overflow:auto;background:var(--bg,#f7f5f0);color:var(--tx,#1d2433);padding:max(16px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));box-sizing:border-box";
+          +  const tile = (item, idx, s) => {
+          +    const ok = available(item);
+          +    return '<button type="button" data-hub="' + s + "-" + idx + '"' + (ok ? "" : " disabled") + ' style="display:block;width:100%;text-align:left;margin:8px 0;padding:12px 14px;min-height:56px;border-radius:12px;border:1px solid var(--bd,#e5e1d8);background:var(--card,#fff);color:inherit;opacity:' + (ok ? 1 : 0.55) + '">' +
+          +      '<span style="font-size:1.25em">' + item.i + '</span> <b>' + esc(item.n) + '</b><br><span style="color:var(--mu,#6b7280);font-size:.92em">' + esc(item.d) + (ok ? "" : " (not available right now)") + "</span></button>";
+          +  };
+          +  overlay.innerHTML = '<div style="max-width:720px;margin:0 auto"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><h1 id="faHubTitle" style="margin:0;font-size:1.4em">🧭 All features</h1>' +
+          +    '<button type="button" id="faHubClose" aria-label="Close" style="min-height:44px;min-width:44px;border-radius:12px">✕</button></div>' +
+          +    '<p style="color:var(--mu,#6b7280);margin:6px 0 14px">Everything the app can do, in one place. Tap a feature to open it.</p>' +
+          +    SECTIONS.map((sec, s) => '<h2 style="font-size:1.1em;margin:18px 0 4px">' + esc(sec.t) + "</h2>" + sec.items.map((it, i) => tile(it, i, s)).join("")).join("") + "</div>";
+          +  overlay._overflow = document.documentElement.style.overflow;
+          +  document.documentElement.style.overflow = "hidden";
+          +  overlay._esc = e => { if (e.key === "Escape") { e.stopPropagation(); close(overlay); } };
+          +  document.addEventListener("keydown", overlay._esc, true);
+          +  overlay.addEventListener("click", async e => {
+          +    if (e.target.closest("#faHubClose")) { close(overlay); return; }
+          +    const b = e.target.closest("button[data-hub]");
+          +    if (!b || b.disabled) return;
+          +    const [s, i] = b.dataset.hub.split("-").map(Number);
+          +    const item = SECTIONS[s].items[i];
+          +    close(overlay);
+          +    await wait(60);
+          +    await run(item);
+          +  });
+          +  document.body.append(overlay);
+          +  opener = document.activeElement;
+          +  byId("faHubClose").focus();
+          +}
+          +
+          +// Adds the "All features" card to the home screen, and again after every redraw of it.
+          +function ensureCard() {
+          +  const app = byId("app");
+          +  if (!app || byId("hhub")) return;
+          +  const anchor = byId("hf")?.closest(".card");
+          +  if (!anchor || !app.querySelector(".lv")) return; // only on the home screen
+          +  const card = document.createElement("div");
+          +  card.className = "card";
+          +  card.innerHTML = '<button type="button" id="hhub" style="width:100%;min-height:48px">🧭 All features</button><p class="mu" style="margin:8px 0 0">Levels, flashcards, speaking lab, AI tutor, dictionary, practice, classes and live sessions — all in one list.</p>';
+          +  anchor.before(card);
+          +}
+          +export function startHub() {
+          +  if (globalThis.__faHubStarted) return;
+          +  globalThis.__faHubStarted = true;
+          +  window.FAOpenHub = openHub;
+          +  document.addEventListener("click", e => { if (e.target.closest?.("#hhub")) { opener = e.target.closest("#hhub"); openHub(); } });
+          +  const app = byId("app");
+          +  if (!app) return;
+          +  let queued = false;
+          +  const schedule = () => { if (queued) return; queued = true; queueMicrotask(() => { queued = false; ensureCard(); }); };
+          +  new MutationObserver(schedule).observe(app, { childList: true, subtree: false });
+          +  ensureCard();
+          +}
+          +startHub();
+          diff --git a/features/dictionary-practice.mjs b/features/dictionary-practice.mjs
+          index 5413c8e..d8556b8 100644
+          --- a/features/dictionary-practice.mjs
+          +++ b/features/dictionary-practice.mjs
+          @@ -116,12 +116,17 @@ export function quizHtml(state, progress = freshProgress(), today = 0) {
+               const wrong = Object.keys(progress.wrong).length;
+               return progressHtml(progress, today) + '<p lang="fr"><b>Choisissez un type de quiz (' + QUESTIONS + " questions)</b></p><div>" +
+                 MODES.map(([id, label]) => '<button type="button" data-fi-mode="' + id + '" style="' + btn + '">' + label + "</button>").join("") +
+          -      '<button type="button" data-fi-mode="review"' + (wrong ? "" : " disabled") + ' style="' + btn + '">' + (wrong ? "Réviser mes erreurs (" + wrong + ")" : "Aucune erreur à revoir") + "</button></div>";
+          +      '<button type="button" data-fi-mode="review"' + (wrong ? "" : " disabled") + ' style="' + btn + '">' + (wrong ? "Réviser mes erreurs (" + wrong + ")" : "Aucune erreur à revoir") + "</button></div>" +
+          +      (progress.quizzes || wrong ? (state.confirmReset
+          +        ? '<p lang="fr" role="alert"><b>Effacer la série, le meilleur score et la liste des erreurs ?</b></p><button type="button" id="fiPracticeResetYes" style="' + btn + '">Oui, effacer</button><button type="button" id="fiPracticeResetNo" style="' + btn + '">Annuler</button>'
+          +        : '<button type="button" id="fiPracticeReset" style="' + btn + '">Remettre à zéro</button>') : "");
+             }
+             if (state.step === "done") {
+               const msg = state.score === state.quiz.length ? "Parfait !" : state.score >= 3 ? "Bien joué !" : "Continuez, ça vient !";
+          -    return '<p role="status" lang="fr"><b>Score : ' + state.score + " / " + state.quiz.length + "</b> — " + msg + "</p>" + progressHtml(progress, today) +
+          -      '<button type="button" data-fi-mode="' + esc(state.mode) + '" style="' + btn + '">Recommencer</button><button type="button" id="fiPracticeMenu" style="' + btn + '">Changer de type</button>';
+          +    const left = Object.keys(progress.wrong).length;
+          +    const review = state.mode === "review" ? '<p lang="fr" role="status">' + (left ? "Il reste <b>" + left + "</b> mot" + (left > 1 ? "s" : "") + " à revoir. Refaites une révision pour les maîtriser." : "Bravo, plus aucune erreur à revoir !") + "</p>" : "";
+          +    return '<p role="status" lang="fr"><b>Score : ' + state.score + " / " + state.quiz.length + "</b> — " + msg + "</p>" + review + progressHtml(progress, today) +
+          +      '<button type="button" data-fi-mode="' + esc(state.mode) + '"' + (state.mode === "review" && !left ? " disabled" : "") + ' style="' + btn + '">Recommencer</button><button type="button" id="fiPracticeMenu" style="' + btn + '">Changer de type</button>';
+             }
+             const q = state.quiz[state.index];
+             const picked = state.picked;
+          @@ -183,7 +188,10 @@ export async function mountPractice(panel, { fetchImpl = globalThis.fetch, rng =
+                   progress = updateProgress(progress, today(), state.score, state.quiz.length);
+                   saveProgress(progress);
+                 } else { state.index++; state.picked = null; }
+          -    } else if (t.id === "fiPracticeMenu") state.step = "menu";
+          +    } else if (t.id === "fiPracticeMenu") { state.step = "menu"; state.confirmReset = false; }
+          +    else if (t.id === "fiPracticeReset") state.confirmReset = true;
+          +    else if (t.id === "fiPracticeResetNo") state.confirmReset = false;
+          +    else if (t.id === "fiPracticeResetYes") { progress = freshProgress(); saveProgress(progress); state.confirmReset = false; }
+               else return;
+               drawQuiz();
+               const quiz = host.querySelector(".fi-practice-quiz");
+          diff --git a/index.html b/index.html
+          index a596187..0dae500 100644
+          --- a/index.html
+          +++ b/index.html
+          @@ -826,7 +826,7 @@ function boot(){if("serviceWorker" in navigator&&/^https?:/.test(location.protoc
+             else if(guestOk()){view="home";render()}else{let seen=null;try{seen=localStorage.getItem("fa_seen")}catch(e){}view=seen?"auth":"landing";render()}}
+           boot();
+
+          -</script><script type="module" src="/features/french-intelligence-compat.mjs"></script><script src="/features/ai-classroom.js?v=20261017-2" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>AI Tutor and Dictionary could not load their feature script. Please reload this page or open it in Chrome.</div>')"></script><footer id="lexique-credits" aria-labelledby="lexique-credits-title" style="box-sizing:border-box;max-width:1120px;width:calc(100% - 32px);margin:24px auto 36px;padding:18px 20px;border:1px solid rgba(127,127,127,.28);border-radius:14px;font-size:14px;line-height:1.6;color:inherit">
+          +</script><script type="module" src="/features/app-hub.mjs"></script><script type="module" src="/features/french-intelligence-compat.mjs"></script><script src="/features/ai-classroom.js?v=20261017-2" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>AI Tutor and Dictionary could not load their feature script. Please reload this page or open it in Chrome.</div>')"></script><footer id="lexique-credits" aria-labelledby="lexique-credits-title" style="box-sizing:border-box;max-width:1120px;width:calc(100% - 32px);margin:24px auto 36px;padding:18px 20px;border:1px solid rgba(127,127,127,.28);border-radius:14px;font-size:14px;line-height:1.6;color:inherit">
+             <h2 id="lexique-credits-title" style="font-size:1rem;margin:0 0 8px">Credits &amp; data licence</h2>
+             <p style="margin:0 0 8px">Vocabulary data adapted from <a href="https://www.lexique.org/" target="_blank" rel="noopener noreferrer">Lexique 3.83</a>, by Boris New and Christophe Pallier. Lexique-derived lexical data is licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)</a>.</p>
+             <p style="margin:0 0 8px">The built-in Stage A dictionary contains 3,000 imported lemmas with English glosses from the <a href="https://kaikki.org/dictionary/French/" target="_blank" rel="noopener noreferrer">kaikki.org French extract of English Wiktionary</a> (Wiktionary dump 2026-10-01; extract 2026-10-30). Entries are selected by Lexique 3.83 combined books-and-films lemma frequency, filtered to nouns, verbs, adjectives and adverbs, and marked as imported. Changes made: up to three English glosses per entry were cleaned of source markup and capped at 90 characters; selected feminine and plural forms were retained; no example sentences were imported. The adapted Wiktionary-derived data is shared under CC BY-SA 4.0 with source attribution, a licence link, modification notice and share-alike terms.</p>
+          diff --git a/scripts/check-app-hub.browser.mjs b/scripts/check-app-hub.browser.mjs
+          new file mode 100644
+          index 0000000..5bb5239
+          --- /dev/null
+          +++ b/scripts/check-app-hub.browser.mjs
+          @@ -0,0 +1,64 @@
+          +// Browser check: the "All features" page on the home screen.
+          +// FRENCH_ACADEMY_URL defaults to http://127.0.0.1:4173
+          +import { chromium } from "playwright";
+          +const base = process.env.FRENCH_ACADEMY_URL || "http://127.0.0.1:4173";
+          +const browser = await chromium.launch({ headless: true });
+          +let failed = 0;
+          +const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!ok) failed++; };
+          +async function home(page) {
+          +  await page.goto(base, { waitUntil: "networkidle" });
+          +  await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup, { timeout: 20000 });
+          +  if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+          +  await page.locator("#hhub").waitFor({ timeout: 10000 });
+          +}
+          +for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360, h: 800 }]) {
+          +  const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h }, serviceWorkers: "block" });
+          +  const page = await ctx.newPage();
+          +  const errors = []; page.on("pageerror", e => errors.push(e.message));
+          +  await home(page);
+          +  check(await page.locator("#hhub").count() === 1, vp.n + " the home screen has one All features button");
+          +  await page.locator("#hhub").click();
+          +  await page.locator("#faHub").waitFor();
+          +  const tiles = await page.locator("#faHub button[data-hub]").count();
+          +  check(tiles >= 20, vp.n + " the list shows " + tiles + " features");
+          +  const text = await page.locator("#faHub").innerText();
+          +  for (const word of ["Levels A1", "Flashcards", "Mistakes", "Verb trainer", "Grammar", "Speaking lab", "AI French tutor", "Sound check", "Dictionary (French first)", "Practice and word of the day", "Translate", "Conjugate", "Writing check", "My classes", "Live sessions", "Assignments", "Account and sign in"])
+          +    check(text.includes(word), vp.n + " lists " + word);
+          +  const small = await page.locator("#faHub button").evaluateAll(els => els.filter(e => e.getBoundingClientRect().height < 44).length);
+          +  check(small === 0, vp.n + " every button is at least 44px high");
+          +  check(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), vp.n + " no horizontal scroll with the list open");
+          +  // Escape closes and returns focus
+          +  await page.keyboard.press("Escape");
+          +  check(await page.locator("#faHub").count() === 0 && await page.evaluate(() => document.activeElement?.id === "hhub"), vp.n + " Escape closes the list and returns focus");
+          +  // the card comes back after the home screen is redrawn
+          +  const redrawn = await page.evaluate(() => { if (typeof render !== "function") return null; render(true); return true; });
+          +  if (redrawn) { await page.waitForTimeout(200); check(await page.locator("#hhub").count() === 1, vp.n + " the button is back after a redraw, and only once"); }
+          +  // practice deep link
+          +  await page.locator("#hhub").click();
+          +  await page.locator('#faHub button:has-text("Practice and word of the day")').click();
+          +  await page.locator(".fi-wotd").waitFor({ timeout: 10000 });
+          +  check(await page.locator("#faHub").count() === 0 && await page.locator(".fi-practice").evaluate(d => d.open), vp.n + " Practice opens the dictionary with the practice block open");
+          +  // dictionary and writing check deep links
+          +  await home(page);
+          +  await page.locator("#hhub").click();
+          +  await page.locator('#faHub button:has-text("Writing check")').click();
+          +  await page.locator("#fiCheck").waitFor({ timeout: 10000 });
+          +  check(true, vp.n + " Writing check opens its tab");
+          +  // a plain home button: Flashcards
+          +  await home(page);
+          +  await page.locator("#hhub").click();
+          +  await page.locator('#faHub button:has-text("Flashcards")').click();
+          +  await page.waitForTimeout(300);
+          +  check(await page.locator("#hf").count() === 0, vp.n + " Flashcards leaves the home screen");
+          +  // classes: scrolls to the card and highlights it
+          +  await home(page);
+          +  await page.locator("#hhub").click();
+          +  await page.locator('#faHub button:has-text("My classes")').click();
+          +  await page.waitForTimeout(400);
+          +  const lit = await page.evaluate(() => [...document.querySelectorAll("#app .card")].some(c => /solid/.test(c.style.outline) && /(My classes|Save your progress)/.test(c.textContent)));
+          +  check(lit, vp.n + " My classes scrolls to and highlights the classes card");
+          +  check(errors.length === 0, vp.n + " no page errors " + errors.join("|"));
+          +  await ctx.close();
+          +}
+          +await browser.close();
+          +process.exit(failed ? 1 : 0);
+          diff --git a/scripts/check-dictionary-practice.browser.mjs b/scripts/check-dictionary-practice.browser.mjs
+          index 1c27a3b..a7d6027 100644
+          --- a/scripts/check-dictionary-practice.browser.mjs
+          +++ b/scripts/check-dictionary-practice.browser.mjs
+          @@ -78,8 +78,17 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360,
+             check(defs.includes(missedWord), vp.n + " the review quiz asks the missed word " + missedWord);
+             done = await page.locator(".fi-practice-quiz").innerText();
+             check(/Score : 5 \/ 5/.test(done) && /À revoir : 0 mot/.test(done) && /Meilleur score : 5 \/ 5/.test(done), vp.n + " all right: score 5/5 and nothing left to review");
+          +  check(/Bravo, plus aucune erreur/.test(done), vp.n + " finishing a review with nothing left shows the congratulation");
+             await page.locator("#fiPracticeMenu").click();
+             check(await page.locator('[data-fi-mode="review"]').isDisabled(), vp.n + " back to the menu: review is empty again");
+          +  // reset asks first, then clears
+          +  await page.locator("#fiPracticeReset").click();
+          +  check(await page.locator("#fiPracticeResetYes").count() === 1, vp.n + " reset asks for confirmation");
+          +  await page.locator("#fiPracticeResetNo").click();
+          +  check(/Quiz terminés : 2/.test(await page.locator(".fi-practice-progress").innerText()), vp.n + " cancelling keeps the progress");
+          +  await page.locator("#fiPracticeReset").click(); await page.locator("#fiPracticeResetYes").click();
+          +  const cleared = await page.locator(".fi-practice-progress").innerText();
+          +  check(/Série : 0 jour/.test(cleared) && /Quiz terminés : 0/.test(cleared) && /Meilleur score : 0 \/ 5/.test(cleared) && /À revoir : 0 mot/.test(cleared) && await page.locator("#fiPracticeReset").count() === 0, vp.n + " reset clears everything");
+             // English, listening and fill-in-the-blank quizzes
+             await page.locator('[data-fi-mode="en"]').click();
+             check(await page.locator(".fi-practice-quiz span[lang=en]").count() === 1 && await page.locator("[data-fi-option]").count() === 4, vp.n + " English question shows an English prompt");
+          diff --git a/scripts/check-dictionary-practice.mjs b/scripts/check-dictionary-practice.mjs
+          index dba3180..799ecdf 100644
+          --- a/scripts/check-dictionary-practice.mjs
+          +++ b/scripts/check-dictionary-practice.mjs
+          @@ -70,4 +70,11 @@ p = recordAnswer(p, "maison", false); assert.equal(p.wrong.maison, 1);
+           p = recordAnswer(p, "maison", true); assert.ok(!("maison" in p.wrong), "a later correct answer clears it");
+           assert.match(quizHtml({ step: "menu" }, recordAnswer(freshProgress(), "maison", false), D), /R\u00e9viser mes erreurs \(1\)/);
+           assert.match(quizHtml({ step: "menu" }, freshProgress(), D), /Aucune erreur/);
+          +
+          +// the service worker cache list: no duplicates (a duplicate makes the whole install fail) and every file exists
+          +const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+          +const core = [...(/CORE=\[(.*?)\]/s.exec(sw)[1].matchAll(/"([^"]+)"/g))].map(m => m[1]);
+          +assert.equal(new Set(core).size, core.length, "sw.js CORE has duplicate entries");
+          +for (const u of core) assert.ok(u === "/" || fs.existsSync(new URL(".." + u, import.meta.url)), "sw.js CORE file missing: " + u);
+          +for (const must of ["/features/app-hub.mjs", "/features/dictionary-practice.mjs", "/data/dictionary/practice-fr.json", "/data/dictionary/phrases-fr.json"]) assert.ok(core.includes(must), "sw.js caches " + must);
+           console.log("PRACTICE CHECK OK: " + JSON.stringify({ words: list.length, quizzes: 200 }));
+          diff --git a/sw.js b/sw.js
+          index b74d312..df82c0b 100644
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,4 +1,4 @@
+          -const V="fa-v51",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+          +const V="fa-v52",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+           self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
+           self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&k!==AUD).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+           async function ranged(req,res){const h=req.headers.get("range");if(!h)return res;const b=await res.arrayBuffer(),m=/bytes=(\d+)-(\d*)/.exec(h);if(!m)return res;const s=+m[1],e=m[2]?Math.min(+m[2],b.byteLength-1):b.byteLength-1;
+          HUB_PATCH_EOF
+          git apply --check /tmp/hub.patch
+          git apply /tmp/hub.patch
+          git status --short --untracked-files=no
+          test "$(git status --short --untracked-files=no | wc -l)" -eq 5
+          test -f features/app-hub.mjs
+          test -f scripts/check-app-hub.browser.mjs
+          for f in features/app-hub.mjs features/dictionary-practice.mjs scripts/check-dictionary-practice.mjs scripts/check-dictionary-practice.browser.mjs scripts/check-app-hub.browser.mjs sw.js; do node --check "$f" 2>/dev/null || { cp "$f" /tmp/x.mjs; node --check /tmp/x.mjs; }; done
+          grep -c 'const V="fa-v52"' sw.js
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-dictionary-practice.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node tools/dictionary/validate-stage-e1.mjs data/dictionary data/dictionary/common-3000.json
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173
+          node scripts/check-app-hub.browser.mjs
+          node scripts/check-dictionary-practice.browser.mjs
+          node scripts/check-dictionary-phrases.browser.mjs
+          node scripts/check-dictionary-pronunciation.browser.mjs
+          node scripts/check-dictionary-builtin-french.browser.mjs
+          node scripts/check-dictionary-e1.browser.mjs
+          node scripts/check-dictionary-stage-a.browser.mjs
+          node scripts/check-french-intelligence.ui-parity.mjs
+
+      - name: Commit to a new branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- features/app-hub.mjs features/dictionary-practice.mjs index.html scripts/check-app-hub.browser.mjs scripts/check-dictionary-practice.browser.mjs scripts/check-dictionary-practice.mjs sw.js
+          git diff --cached --name-only
+          test "$(git diff --cached --name-only | wc -l)" -eq 7
+          git commit -m 'App: All features page, practice reset and review message (generated)'
+          git push --force origin HEAD:refs/heads/feat/app-hub
