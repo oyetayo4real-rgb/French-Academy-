@@ -78,8 +78,17 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360, 
   check(defs.includes(missedWord), vp.n + " the review quiz asks the missed word " + missedWord);
   done = await page.locator(".fi-practice-quiz").innerText();
   check(/Score : 5 \/ 5/.test(done) && /À revoir : 0 mot/.test(done) && /Meilleur score : 5 \/ 5/.test(done), vp.n + " all right: score 5/5 and nothing left to review");
+  check(/Bravo, plus aucune erreur/.test(done), vp.n + " finishing a review with nothing left shows the congratulation");
   await page.locator("#fiPracticeMenu").click();
   check(await page.locator('[data-fi-mode="review"]').isDisabled(), vp.n + " back to the menu: review is empty again");
+  // reset asks first, then clears
+  await page.locator("#fiPracticeReset").click();
+  check(await page.locator("#fiPracticeResetYes").count() === 1, vp.n + " reset asks for confirmation");
+  await page.locator("#fiPracticeResetNo").click();
+  check(/Quiz terminés : 2/.test(await page.locator(".fi-practice-progress").innerText()), vp.n + " cancelling keeps the progress");
+  await page.locator("#fiPracticeReset").click(); await page.locator("#fiPracticeResetYes").click();
+  const cleared = await page.locator(".fi-practice-progress").innerText();
+  check(/Série : 0 jour/.test(cleared) && /Quiz terminés : 0/.test(cleared) && /Meilleur score : 0 \/ 5/.test(cleared) && /À revoir : 0 mot/.test(cleared) && await page.locator("#fiPracticeReset").count() === 0, vp.n + " reset clears everything");
   // English, listening and fill-in-the-blank quizzes
   await page.locator('[data-fi-mode="en"]').click();
   check(await page.locator(".fi-practice-quiz span[lang=en]").count() === 1 && await page.locator("[data-fi-option]").count() === 4, vp.n + " English question shows an English prompt");

@@ -70,4 +70,11 @@ p = recordAnswer(p, "maison", false); assert.equal(p.wrong.maison, 1);
 p = recordAnswer(p, "maison", true); assert.ok(!("maison" in p.wrong), "a later correct answer clears it");
 assert.match(quizHtml({ step: "menu" }, recordAnswer(freshProgress(), "maison", false), D), /R\u00e9viser mes erreurs \(1\)/);
 assert.match(quizHtml({ step: "menu" }, freshProgress(), D), /Aucune erreur/);
+
+// the service worker cache list: no duplicates (a duplicate makes the whole install fail) and every file exists
+const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+const core = [...(/CORE=\[(.*?)\]/s.exec(sw)[1].matchAll(/"([^"]+)"/g))].map(m => m[1]);
+assert.equal(new Set(core).size, core.length, "sw.js CORE has duplicate entries");
+for (const u of core) assert.ok(u === "/" || fs.existsSync(new URL(".." + u, import.meta.url)), "sw.js CORE file missing: " + u);
+for (const must of ["/features/app-hub.mjs", "/features/dictionary-practice.mjs", "/data/dictionary/practice-fr.json", "/data/dictionary/phrases-fr.json"]) assert.ok(core.includes(must), "sw.js caches " + must);
 console.log("PRACTICE CHECK OK: " + JSON.stringify({ words: list.length, quizzes: 200 }));
