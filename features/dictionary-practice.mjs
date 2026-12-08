@@ -116,12 +116,17 @@ export function quizHtml(state, progress = freshProgress(), today = 0) {
     const wrong = Object.keys(progress.wrong).length;
     return progressHtml(progress, today) + '<p lang="fr"><b>Choisissez un type de quiz (' + QUESTIONS + " questions)</b></p><div>" +
       MODES.map(([id, label]) => '<button type="button" data-fi-mode="' + id + '" style="' + btn + '">' + label + "</button>").join("") +
-      '<button type="button" data-fi-mode="review"' + (wrong ? "" : " disabled") + ' style="' + btn + '">' + (wrong ? "Réviser mes erreurs (" + wrong + ")" : "Aucune erreur à revoir") + "</button></div>";
+      '<button type="button" data-fi-mode="review"' + (wrong ? "" : " disabled") + ' style="' + btn + '">' + (wrong ? "Réviser mes erreurs (" + wrong + ")" : "Aucune erreur à revoir") + "</button></div>" +
+      (progress.quizzes || wrong ? (state.confirmReset
+        ? '<p lang="fr" role="alert"><b>Effacer la série, le meilleur score et la liste des erreurs ?</b></p><button type="button" id="fiPracticeResetYes" style="' + btn + '">Oui, effacer</button><button type="button" id="fiPracticeResetNo" style="' + btn + '">Annuler</button>'
+        : '<button type="button" id="fiPracticeReset" style="' + btn + '">Remettre à zéro</button>') : "");
   }
   if (state.step === "done") {
     const msg = state.score === state.quiz.length ? "Parfait !" : state.score >= 3 ? "Bien joué !" : "Continuez, ça vient !";
-    return '<p role="status" lang="fr"><b>Score : ' + state.score + " / " + state.quiz.length + "</b> — " + msg + "</p>" + progressHtml(progress, today) +
-      '<button type="button" data-fi-mode="' + esc(state.mode) + '" style="' + btn + '">Recommencer</button><button type="button" id="fiPracticeMenu" style="' + btn + '">Changer de type</button>';
+    const left = Object.keys(progress.wrong).length;
+    const review = state.mode === "review" ? '<p lang="fr" role="status">' + (left ? "Il reste <b>" + left + "</b> mot" + (left > 1 ? "s" : "") + " à revoir. Refaites une révision pour les maîtriser." : "Bravo, plus aucune erreur à revoir !") + "</p>" : "";
+    return '<p role="status" lang="fr"><b>Score : ' + state.score + " / " + state.quiz.length + "</b> — " + msg + "</p>" + review + progressHtml(progress, today) +
+      '<button type="button" data-fi-mode="' + esc(state.mode) + '"' + (state.mode === "review" && !left ? " disabled" : "") + ' style="' + btn + '">Recommencer</button><button type="button" id="fiPracticeMenu" style="' + btn + '">Changer de type</button>';
   }
   const q = state.quiz[state.index];
   const picked = state.picked;
@@ -183,7 +188,10 @@ export async function mountPractice(panel, { fetchImpl = globalThis.fetch, rng =
         progress = updateProgress(progress, today(), state.score, state.quiz.length);
         saveProgress(progress);
       } else { state.index++; state.picked = null; }
-    } else if (t.id === "fiPracticeMenu") state.step = "menu";
+    } else if (t.id === "fiPracticeMenu") { state.step = "menu"; state.confirmReset = false; }
+    else if (t.id === "fiPracticeReset") state.confirmReset = true;
+    else if (t.id === "fiPracticeResetNo") state.confirmReset = false;
+    else if (t.id === "fiPracticeResetYes") { progress = freshProgress(); saveProgress(progress); state.confirmReset = false; }
     else return;
     drawQuiz();
     const quiz = host.querySelector(".fi-practice-quiz");
