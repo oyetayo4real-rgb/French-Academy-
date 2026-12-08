@@ -42,3 +42,50 @@
 .fa-references-attribution,.fa-dictionary-sources{min-width:0;max-width:100%;background:var(--card,#fff)}
 #faTutorMessages{min-width:0;max-width:100%;overflow-x:hidden}
 @media(max-width:360px){.fa-table-scroll{max-width:100%}.fa-answer{min-width:0;max-width:100%}}
+
+
+/* Live tutor answers expand naturally; never trap long responses in a nested scroll box. */
+.fa-live-transcript {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  max-height: none;
+  height: auto;
+  overflow: visible;
+  overscroll-behavior: auto;
+}
+.fa-live-message {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid var(--bd, rgba(127,127,127,.25));
+  border-radius: 12px;
+  background: var(--bg, rgba(127,127,127,.06));
+  overflow-wrap: anywhere;
+}
+.fa-live-speaker {
+  display: block;
+  margin: 0 0 9px;
+  font-weight: 700;
+}
+.fa-live-answer {
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.fa-live-answer p { margin: 0 0 .8em; }
+.fa-live-answer p:last-child { margin-bottom: 0; }
+.fa-live-answer h2,
+.fa-live-answer h3,
+.fa-live-answer h4,
+.fa-live-answer h5 { line-height: 1.35; margin: .9em 0 .4em; }
+.fa-live-answer ul,
+.fa-live-answer ol { padding-left: 1.5em; margin: .45em 0 .85em; }
+.fa-live-answer li { margin: .2em 0; }
+.fa-live-answer pre { max-width: 100%; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
