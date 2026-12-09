@@ -43,7 +43,7 @@ try {
         return processor;
       }
       createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} }; }
-      createBuffer() { return { getChannelData: () => new Float32Array(1), duration: 0.01 }; }
+      createBuffer(_channels, length) { const channel = new Float32Array(length); return { getChannelData: () => channel, duration: length / 24000 }; }
       createBufferSource() { return { connect() {}, start(when) { (window.__audioStartTimes ||= []).push(when); }, stop() {}, onended: null }; }
     }
     class FakeMediaRecorder {
