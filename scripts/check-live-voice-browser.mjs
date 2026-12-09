@@ -203,15 +203,18 @@ try {
     assert.equal(await page.evaluate(() => window.__sessionRequests.at(-1)?.resumeHandle), "mock-resume-handle", "reconnect must request a fresh token bound to the latest resume handle");
   });
 
-  await check("Gemini streamed transcription is accumulated into one complete tutor message at turn completion", async () => {
+  await check("Gemini fragmented model turns are coalesced into one complete tutor message", async () => {
     const beforeCards = await page.locator("#faLiveTranscript .fa-live-message").count();
     const beforeSaved = await page.evaluate(() => window.__savedAssistantTranscripts.length);
     await page.evaluate(() => {
       window.__geminiCallbacks.onmessage({ serverContent: { outputTranscription: { text: "Bonjour ! I'm here to" } } });
+      window.__geminiCallbacks.onmessage({ serverContent: { turnComplete: true } });
       window.__geminiCallbacks.onmessage({ serverContent: { outputTranscription: { text: "help you learn" } } });
+      window.__geminiCallbacks.onmessage({ serverContent: { turnComplete: true } });
       window.__geminiCallbacks.onmessage({ serverContent: { outputTranscription: { text: "French. What would you like to practise today?" } } });
       window.__geminiCallbacks.onmessage({ serverContent: { turnComplete: true } });
     });
+    await page.waitForTimeout(2200);
     const transcript = await page.locator("#faLiveTranscript").innerText();
     assert.match(transcript, /Bonjour ! I'm here to help you learn French\. What would you like to practise today\?/);
     assert.equal(await page.locator("#faLiveTranscript .fa-live-message").count(), beforeCards + 1, "partial output updates must reuse one message card");
