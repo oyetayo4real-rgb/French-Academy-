@@ -8,7 +8,7 @@
   let stagingTestRecorder = null, stagingTestStream = null, stagingTestChunks = [], stagingTestBusy = false, stagingTestUsed = false, stagingLastResponse = "";
   let geminiReady = false, geminiRecovering = false, geminiResumeHandle = "", geminiConnectionEpoch = 0;
   let assistantDraftText = "", assistantDraftNode = null, assistantFinalizeTimer = null;
-  const ASSISTANT_TURN_SETTLE_MS = 2000;
+  const ASSISTANT_TURN_SETTLE_MS = 3500;
   const $ = id => document.getElementById(id);
   const bridge = () => window.FA_LIVE_VOICE_CONTEXT;
   const now = () => performance.now();
