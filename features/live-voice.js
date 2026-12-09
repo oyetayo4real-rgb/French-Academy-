@@ -7,6 +7,7 @@
   let groqTurnBusy = false, groqResponseSpeaking = false, lastTranscript = "", geminiFailure = "", geminiAudioPackets = 0;
   let stagingTestRecorder = null, stagingTestStream = null, stagingTestChunks = [], stagingTestBusy = false, stagingTestUsed = false, stagingLastResponse = "";
   let geminiReady = false, geminiRecovering = false, geminiResumeHandle = "", geminiConnectionEpoch = 0;
+  let assistantDraftText = "", assistantDraftNode = null;
   const $ = id => document.getElementById(id);
   const bridge = () => window.FA_LIVE_VOICE_CONTEXT;
   const now = () => performance.now();
@@ -14,7 +15,14 @@
     const node = $("faLiveStatus");
     if (node) { node.textContent = message; node.style.color = bad ? "var(--bad)" : "var(--mu)"; }
     const badge = $("faLiveProvider");
-    if (badge) badge.textContent = provider === "gemini" ? "Gemini Live" : provider === "recovering" ? "Reconnecting Gemini…" : provider === "groq" ? "Groq Voice backup" : "Not connected";
+    if (badge) {
+      badge.textContent = provider === "gemini" ? "● Gemini Live · Primary" : provider === "recovering" ? "↻ Switching / reconnecting Gemini…" : provider === "groq" ? "● Groq Voice · Backup active" : "○ Not connected";
+      badge.dataset.provider = provider;
+      badge.setAttribute("aria-label", badge.textContent);
+      badge.style.cssText = "display:inline-flex;align-items:center;justify-content:center;max-width:100%;padding:7px 11px;border:1px solid var(--bd);border-radius:999px;font-size:13px;font-weight:700;line-height:1.3;white-space:normal;background:var(--bg);color:var(--tx)";
+      if (provider === "groq") { badge.style.borderColor = "var(--ok)"; badge.style.color = "var(--ok)"; }
+      else if (provider === "recovering") { badge.style.borderColor = "var(--ac)"; badge.style.color = "var(--ac)"; }
+    }
   }
   function line(who, value) {
     const text = String(value || "").trim();
@@ -34,6 +42,37 @@
       box.appendChild(p);
     }
     bridge()?.appendTranscript?.(who === "You" || who.startsWith("You ") ? "user" : "assistant", text);
+  }
+  function assistantTranscript(text, finalize = false) {
+    const chunk = String(text || "").replace(/[\\u0000-\\u001f\\u007f]/g, " ").trim();
+    if (chunk) {
+      if (!assistantDraftNode) {
+        const box = $("faLiveTranscript");
+        if (box) {
+          assistantDraftNode = document.createElement("article");
+          assistantDraftNode.className = "fa-live-message";
+          const speaker = document.createElement("strong"); speaker.className = "fa-live-speaker"; speaker.textContent = "Académie AI";
+          const body = document.createElement("div"); body.className = "fa-live-answer";
+          assistantDraftNode.append(speaker, body); box.appendChild(assistantDraftNode);
+        }
+      }
+      if (!assistantDraftText) assistantDraftText = chunk;
+      else if (chunk.startsWith(assistantDraftText)) assistantDraftText = chunk;
+      else if (assistantDraftText.endsWith(chunk)) { /* repeated partial; ignore */ }
+      else assistantDraftText += (/[\\s([{—–-]$/.test(assistantDraftText) ? "" : " ") + chunk;
+      const body = assistantDraftNode?.querySelector(".fa-live-answer");
+      if (body) body.textContent = assistantDraftText;
+    }
+    if (finalize && assistantDraftText) {
+      const finalText = assistantDraftText.trim();
+      const body = assistantDraftNode?.querySelector(".fa-live-answer");
+      const formatter = bridge()?.formatAssistantText;
+      if (body && typeof formatter === "function") { try { body.innerHTML = formatter(finalText); } catch { body.textContent = finalText; } }
+      bridge()?.appendTranscript?.("assistant", finalText);
+      assistantDraftText = ""; assistantDraftNode = null;
+      return finalText;
+    }
+    return assistantDraftText;
   }
   function ensureGroqReplayControls(panel) {
     const area = panel?.querySelector("#faGroqTestArea");
@@ -79,7 +118,7 @@
     if (!heading) return;
     const section = document.createElement("section");
     section.id = "faLivePanel"; section.className = "card";
-    section.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><h2 style="margin:0">🎙️ Académie Live Conversation</h2><span id="faLiveProvider" class="mu">Not connected</span></div><p class="mu">Speak naturally in French or English. Académie listens continuously and you can interrupt its response.</p><label class="mu" for="faLiveMode">Teaching style</label><select id="faLiveMode" style="width:100%;padding:10px;border:1px solid var(--bd);border-radius:9px;background:var(--bg);color:var(--tx)"><option value="guided">Guided lesson — teach, practise, correct</option><option value="conversation">Free conversation practice</option></select><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button id="faLiveStart" type="button">Start speaking</button><button id="faLiveStop" type="button" class="g" disabled>End conversation</button></div><div id="faGroqTestArea" hidden style="margin-top:14px;padding:12px;border:1px dashed var(--bd);border-radius:10px"><strong>Staging diagnostics</strong><p class="mu">One isolated Groq request. This does not start Gemini or save learning memory.</p><button id="faGroqTest" type="button" class="g">Test Groq (staging)</button><button id="faGroqTestReplay" type="button" class="g" hidden style="margin-left:8px">🔊 Play Groq response</button></div><p id="faLiveStatus" class="mu" role="status" aria-live="polite">Ready. Microphone permission is requested only when you start.</p><div id="faLiveTranscript" aria-live="polite" style="max-height:220px;overflow:auto"></div>';
+    section.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">🎙️ Académie Live Conversation</h2><span id="faLiveProvider" class="mu" data-provider="none" aria-live="polite">○ Not connected</span></div><p class="mu">Speak naturally in French or English. Académie listens continuously and you can interrupt its response.</p><label class="mu" for="faLiveMode">Teaching style</label><select id="faLiveMode" style="width:100%;padding:10px;border:1px solid var(--bd);border-radius:9px;background:var(--bg);color:var(--tx)"><option value="guided">Guided lesson — teach, practise, correct</option><option value="conversation">Free conversation practice</option></select><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button id="faLiveStart" type="button">Start speaking</button><button id="faLiveStop" type="button" class="g" disabled>End conversation</button></div><div id="faGroqTestArea" hidden style="margin-top:14px;padding:12px;border:1px dashed var(--bd);border-radius:10px"><strong>Staging diagnostics</strong><p class="mu">One isolated Groq request. This does not start Gemini or save learning memory.</p><button id="faGroqTest" type="button" class="g">Test Groq (staging)</button><button id="faGroqTestReplay" type="button" class="g" hidden style="margin-left:8px">🔊 Play Groq response</button></div><p id="faLiveStatus" class="mu" role="status" aria-live="polite">Ready. Microphone permission is requested only when you start.</p><div id="faLiveTranscript" aria-live="polite" style="max-height:220px;overflow:auto"></div>';
     if (bridge()?.isStagingGroqTestAvailable?.()) $("faGroqTestArea").hidden = false;
     heading.insertAdjacentElement("afterend", section);
   }
@@ -247,10 +286,10 @@
         Promise.resolve(bridge()?.recordVoiceTurn?.(text)).catch(() => status("Voice worked, but learning progress could not be saved.", true));
       }
     }
-    if (outputTranscript) line("Académie AI", outputTranscript);
-    if (content.interrupted) { stopPlayback(); status("Listening — you interrupted. Go ahead."); }
+    if (outputTranscript) assistantTranscript(outputTranscript);
+    if (content.interrupted) { assistantTranscript("", true); stopPlayback(); status("Listening — you interrupted. Go ahead."); }
     for (const part of content.modelTurn?.parts || []) if (part.inlineData?.data) playPcm(part.inlineData.data);
-    if (content.turnComplete) status("Listening — speak whenever you're ready.");
+    if (content.turnComplete) { assistantTranscript("", true); status("Listening — speak whenever you're ready."); }
     if (data.goAway) {
       status("Gemini is preparing to rotate this connection. Preserving your conversation…");
       void recoverGemini("Gemini requested a connection rotation.", id);
@@ -588,7 +627,7 @@
     if (silent) { silent.disconnect(); silent = null; }
     if (stream) { stream.getTracks().forEach(track => track.stop()); stream = null; }
     if (audio) { try { await audio.close(); } catch {} audio = null; }
-    chunks = []; pcmQueue = []; groqTurnBusy = false; groqResponseSpeaking = false;
+    chunks = []; pcmQueue = []; groqTurnBusy = false; groqResponseSpeaking = false; assistantTranscript("", true);
     if ($("faLiveStart")) { $("faLiveStart").disabled = false; $("faLiveStart").textContent = "Start speaking"; }
     if ($("faLiveStop")) $("faLiveStop").disabled = true;
     status("Conversation ended. Microphone is off.");
