@@ -7,7 +7,8 @@
   let groqTurnBusy = false, groqResponseSpeaking = false, lastTranscript = "", geminiFailure = "", geminiAudioPackets = 0;
   let stagingTestRecorder = null, stagingTestStream = null, stagingTestChunks = [], stagingTestBusy = false, stagingTestUsed = false, stagingLastResponse = "";
   let geminiReady = false, geminiRecovering = false, geminiResumeHandle = "", geminiConnectionEpoch = 0;
-  let assistantDraftText = "", assistantDraftNode = null;
+  let assistantDraftText = "", assistantDraftNode = null, assistantFinalizeTimer = null;
+  const ASSISTANT_TURN_SETTLE_MS = 2000;
   const $ = id => document.getElementById(id);
   const bridge = () => window.FA_LIVE_VOICE_CONTEXT;
   const now = () => performance.now();
@@ -43,8 +44,17 @@
     }
     bridge()?.appendTranscript?.(who === "You" || who.startsWith("You ") ? "user" : "assistant", text);
   }
+  function scheduleAssistantFinalize() {
+    if (assistantFinalizeTimer) clearTimeout(assistantFinalizeTimer);
+    if (!assistantDraftText) return;
+    assistantFinalizeTimer = setTimeout(() => {
+      assistantFinalizeTimer = null;
+      assistantTranscript("", true);
+    }, ASSISTANT_TURN_SETTLE_MS);
+  }
   function assistantTranscript(text, finalize = false) {
     const chunk = String(text || "").replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+    if (chunk && assistantFinalizeTimer) { clearTimeout(assistantFinalizeTimer); assistantFinalizeTimer = null; }
     if (chunk) {
       if (!assistantDraftNode) {
         const box = $("faLiveTranscript");
@@ -63,6 +73,7 @@
       const body = assistantDraftNode?.querySelector(".fa-live-answer");
       if (body) body.textContent = assistantDraftText;
     }
+    if (finalize && assistantFinalizeTimer) { clearTimeout(assistantFinalizeTimer); assistantFinalizeTimer = null; }
     if (finalize && assistantDraftText) {
       const finalText = assistantDraftText.trim();
       const body = assistantDraftNode?.querySelector(".fa-live-answer");
@@ -282,6 +293,7 @@
     if (inputTranscript) {
       const text = inputTranscript.trim();
       if (text && text !== lastTranscript) {
+        assistantTranscript("", true);
         lastTranscript = text; line("You", text);
         Promise.resolve(bridge()?.recordVoiceTurn?.(text)).catch(() => status("Voice worked, but learning progress could not be saved.", true));
       }
@@ -289,7 +301,7 @@
     if (outputTranscript) assistantTranscript(outputTranscript);
     if (content.interrupted) { assistantTranscript("", true); stopPlayback(); status("Listening — you interrupted. Go ahead."); }
     for (const part of content.modelTurn?.parts || []) if (part.inlineData?.data) playPcm(part.inlineData.data);
-    if (content.turnComplete) { assistantTranscript("", true); status("Listening — speak whenever you're ready."); }
+    if (content.turnComplete) { scheduleAssistantFinalize(); status("Listening — speak whenever you're ready."); }
     if (data.goAway) {
       status("Gemini is preparing to rotate this connection. Preserving your conversation…");
       void recoverGemini("Gemini requested a connection rotation.", id);
