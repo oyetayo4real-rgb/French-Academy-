@@ -158,7 +158,7 @@ try {
   await check("Gemini connection failure automatically activates Groq fallback", async () => {
     const mediaCallsBeforeStart = await page.evaluate(() => window.__getUserMediaCalls);
     await page.locator("#faLiveStart").click();
-    await page.waitForFunction(() => document.querySelector("#faLiveProvider")?.textContent includes("Groq Voice"));
+    await page.waitForFunction(() => document.querySelector("#faLiveProvider")?.textContent.includes("Groq Voice"));
     assert.match(await page.locator("#faLiveStatus").innerText(), /Voice backup is selected/i);
     assert.equal(await page.evaluate(() => window.__getUserMediaCalls), mediaCallsBeforeStart + 1);
   });
@@ -188,7 +188,7 @@ try {
     assert.match(await page.locator("#faLiveStatus").innerText(), /Microphone disconnected/i);
     await page.evaluate(() => { window.__geminiConnectMode = "open"; });
     await page.locator("#faLiveStart").click();
-    await page.waitForFunction(() => document.querySelector("#faLiveProvider")?.textContent includes("Gemini Live"));
+    await page.waitForFunction(() => document.querySelector("#faLiveProvider")?.textContent.includes("Gemini Live"));
     assert.equal(await page.evaluate(() => window.__getUserMediaCalls), mediaCallsBeforeRecovery + 1, "restart should request a fresh microphone stream");
   });
 
@@ -233,7 +233,7 @@ try {
 
   await check("bounded Gemini reconnect failure falls back to Groq without looping", async () => {
     await page.evaluate(() => { window.__geminiConnectMode = "closed"; window.__geminiCallbacks.onclose({ code: 1011, reason: "controlled persistent failure" }); });
-    await page.waitForFunction(() => document.querySelector("#faLiveProvider")?.textContent includes("Groq Voice"), { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector("#faLiveProvider")?.textContent.includes("Groq Voice"), { timeout: 10000 });
     assert.match(await page.locator("#faLiveStatus").innerText(), /Voice backup is selected/i);
     assert.equal(await page.evaluate(() => window.__getUserMediaCalls), mediaCallsBeforeRecovery + 1, "fallback must keep the same microphone stream");
   });
