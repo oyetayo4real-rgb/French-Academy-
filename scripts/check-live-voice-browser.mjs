@@ -44,7 +44,7 @@ try {
       }
       createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} }; }
       createBuffer() { return { getChannelData: () => new Float32Array(1), duration: 0.01 }; }
-      createBufferSource() { return { connect() {}, start() {}, stop() {}, onended: null }; }
+      createBufferSource() { return { connect() {}, start(when) { (window.__audioStartTimes ||= []).push(when); }, stop() {}, onended: null }; }
     }
     class FakeMediaRecorder {
       static isTypeSupported() { return true; }
@@ -94,6 +94,8 @@ try {
       }
     });
     window.__groqCalls = 0;
+    window.__audioStartTimes = [];
+    window.__savedAssistantTranscripts = [];
     window.__sessionRequests = [];
     window.__stagingGroqAvailable = false;
     window.FA_LIVE_VOICE_CONTEXT = {
@@ -106,7 +108,7 @@ try {
         window.__groqCalls++;
         return { transcript: "Bonjour, je voudrais pratiquer.", text: "Très bien ! Comment allez-vous ?" };
       },
-      appendTranscript: () => {},
+      appendTranscript: (role, content) => { if (role === "assistant") window.__savedAssistantTranscripts.push(content); },
       recordVoiceTurn: async () => {}
     };
   });
@@ -199,6 +201,34 @@ try {
     assert.equal(await page.evaluate(() => window.__getUserMediaCalls), mediaCallsBeforeRecovery + 1, "Gemini recovery must preserve the existing microphone stream");
     assert.equal(await page.locator("#faLiveProvider").innerText(), "Gemini Live");
     assert.equal(await page.evaluate(() => window.__sessionRequests.at(-1)?.resumeHandle), "mock-resume-handle", "reconnect must request a fresh token bound to the latest resume handle");
+  });
+
+  await check("Gemini streamed transcription is accumulated into one complete tutor message at turn completion", async () => {
+    const beforeCards = await page.locator("#faLiveTranscript .fa-live-message").count();
+    const beforeSaved = await page.evaluate(() => window.__savedAssistantTranscripts.length);
+    await page.evaluate(() => {
+      window.__geminiCallbacks.onmessage({ serverContent: { outputTranscription: { text: "Bonjour ! I'm here to" } } });
+      window.__geminiCallbacks.onmessage({ serverContent: { outputTranscription: { text: "help you learn" } } });
+      window.__geminiCallbacks.onmessage({ serverContent: { outputTranscription: { text: "French. What would you like to practise today?" } } });
+      window.__geminiCallbacks.onmessage({ serverContent: { turnComplete: true } });
+    });
+    const transcript = await page.locator("#faLiveTranscript").innerText();
+    assert.match(transcript, /Bonjour ! I'm here to help you learn French\. What would you like to practise today\?/);
+    assert.equal(await page.locator("#faLiveTranscript .fa-live-message").count(), beforeCards + 1, "partial output updates must reuse one message card");
+    const saved = await page.evaluate(() => window.__savedAssistantTranscripts.slice(-1)[0]);
+    assert.equal(saved, "Bonjour ! I'm here to help you learn French. What would you like to practise today?", "save one completed assistant turn, not each partial fragment");
+    assert.equal(await page.evaluate(() => window.__savedAssistantTranscripts.length), beforeSaved + 1);
+    assert.match(await page.locator("#faLiveProvider").innerText(), /Gemini Live.*Primary/);
+  });
+
+  await check("Gemini audio packets are scheduled sequentially without interrupting queued playback", async () => {
+    await page.evaluate(() => {
+      window.__geminiCallbacks.onmessage({ serverContent: { modelTurn: { parts: [{ inlineData: { data: "AAAAAA==" } }] } } });
+      window.__geminiCallbacks.onmessage({ serverContent: { modelTurn: { parts: [{ inlineData: { data: "AAAAAA==" } }] } } });
+    });
+    const times = await page.evaluate(() => window.__audioStartTimes.slice(-2));
+    assert.equal(times.length, 2, "both audio packets should be queued");
+    assert.ok(times[1] >= times[0], "later audio packet must not be scheduled before the first packet");
   });
 
   await check("bounded Gemini reconnect failure falls back to Groq without looping", async () => {
