@@ -44,7 +44,7 @@
     bridge()?.appendTranscript?.(who === "You" || who.startsWith("You ") ? "user" : "assistant", text);
   }
   function assistantTranscript(text, finalize = false) {
-    const chunk = String(text || "").replace(/[\\u0000-\\u001f\\u007f]/g, " ").trim();
+    const chunk = String(text || "").replace(/[\u0000-\u001f\u007f]/g, " ").trim();
     if (chunk) {
       if (!assistantDraftNode) {
         const box = $("faLiveTranscript");
@@ -59,7 +59,7 @@
       if (!assistantDraftText) assistantDraftText = chunk;
       else if (chunk.startsWith(assistantDraftText)) assistantDraftText = chunk;
       else if (assistantDraftText.endsWith(chunk)) { /* repeated partial; ignore */ }
-      else assistantDraftText += (/[\\s([{—–-]$/.test(assistantDraftText) ? "" : " ") + chunk;
+      else assistantDraftText += (/[\s([{—–-]$/.test(assistantDraftText) ? "" : " ") + chunk;
       const body = assistantDraftNode?.querySelector(".fa-live-answer");
       if (body) body.textContent = assistantDraftText;
     }
