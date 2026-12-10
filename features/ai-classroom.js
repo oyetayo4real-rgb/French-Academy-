@@ -756,7 +756,16 @@
     isSignedIn: () => !!(AUTH && AUTH.user),
     isStagingGroqTestAvailable: () => { const host = location.hostname; const canonical = "french-academy-git-feat-live-voice-conversation-vogtay.vercel.app"; const productionHosts = new Set(["french-academy-vogtay.vercel.app", "french-academy-one.vercel.app", "french-academy-git-main-vogtay.vercel.app"]); if (host === canonical) return true; const deploymentPreview = /^french-academy-[a-z0-9]+-vogtay\.vercel\.app$/.test(host); if (deploymentPreview && !productionHosts.has(host)) { location.replace("https://" + canonical + location.pathname + location.search + location.hash); return false; } return false; },
     level: () => (faEl("faTutorLevel") && faEl("faTutorLevel").value) || FA_AI.level || "none",
-    request: (body) => api("/functions/v1/live-voice-session", { m: "POST", body }),
+    request: async (body) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+      try {
+        return await api("/functions/v1/live-voice-session", { m: "POST", body, signal: controller.signal });
+      } catch (error) {
+        if (error?.name === "AbortError") throw new Error("Gemini session-token request timed out after 12 seconds. Check your connection and retry.");
+        throw error;
+      } finally { clearTimeout(timer); }
+    },
     groqTurn: async (formData) => {
       if (!(formData instanceof FormData)) throw new Error("Invalid voice payload.");
       const response = await fetch(SBURL.replace(/\/$/, "") + "/functions/v1/live-voice-groq", {

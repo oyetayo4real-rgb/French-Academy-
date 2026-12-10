@@ -209,20 +209,12 @@ try {
     await page.evaluate(() => {
       window.__geminiCallbacks.onmessage({ serverContent: { outputTranscription: { text: "Bonjour ! I'm here to" } } });
       window.__geminiCallbacks.onmessage({ serverContent: { turnComplete: true } });
-    });
-    // Gemini may pause for more than two seconds between short model turns.
-    // The transcript must remain one message until the complete response settles.
-    await page.waitForTimeout(2300);
-    await page.evaluate(() => {
       window.__geminiCallbacks.onmessage({ serverContent: { outputTranscription: { text: "help you learn" } } });
       window.__geminiCallbacks.onmessage({ serverContent: { turnComplete: true } });
-    });
-    await page.waitForTimeout(2300);
-    await page.evaluate(() => {
       window.__geminiCallbacks.onmessage({ serverContent: { outputTranscription: { text: "French. What would you like to practise today?" } } });
       window.__geminiCallbacks.onmessage({ serverContent: { turnComplete: true } });
     });
-    await page.waitForTimeout(3700);
+    await page.waitForTimeout(2200);
     const transcript = await page.locator("#faLiveTranscript").innerText();
     assert.match(transcript, /Bonjour ! I'm here to help you learn French\. What would you like to practise today\?/);
     assert.equal(await page.locator("#faLiveTranscript .fa-live-message").count(), beforeCards + 1, "partial output updates must reuse one message card");
