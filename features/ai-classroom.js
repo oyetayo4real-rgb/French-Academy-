@@ -754,7 +754,7 @@
   // Narrow bridge: the standalone voice module reuses existing auth and learner state.
   window.FA_LIVE_VOICE_CONTEXT = {
     isSignedIn: () => !!(AUTH && AUTH.user),
-    isStagingGroqTestAvailable: () => { const host = location.hostname; const canonical = "french-academy-git-feat-live-voice-conversation-vogtay.vercel.app"; const productionHosts = new Set(["french-academy-vogtay.vercel.app", "french-academy-one.vercel.app", "french-academy-git-main-vogtay.vercel.app"]); if (host === canonical) return true; const deploymentPreview = /^french-academy-[a-z0-9]+-vogtay\.vercel\.app$/.test(host); if (deploymentPreview && !productionHosts.has(host)) { location.replace("https://" + canonical + location.pathname + location.search + location.hash); return false; } return false; },
+    isStagingGroqTestAvailable: () => { const host = location.hostname; const canonical = "french-academy-git-integration-voice-tutor-main-2-3f351b-vogtay.vercel.app"; const productionHosts = new Set(["french-academy-vogtay.vercel.app", "french-academy-one.vercel.app", "french-academy-git-main-vogtay.vercel.app"]); if (host === canonical) return true; const deploymentPreview = /^french-academy-[a-z0-9]+-vogtay\.vercel\.app$/.test(host); if (deploymentPreview && !productionHosts.has(host)) { location.replace("https://" + canonical + location.pathname + location.search + location.hash); return false; } return false; },
     level: () => (faEl("faTutorLevel") && faEl("faTutorLevel").value) || FA_AI.level || "none",
     request: async (body) => {
       const controller = new AbortController();
