@@ -505,6 +505,8 @@
 
   // Export view renderers because index.html owns the global render() dispatcher.
   window.FATutorView = faTutorView;
+  // Used by the live tutor room (features/tutor-live.mjs): the same signed-in tutor service as the typed tutor.
+  window.FATutorLive = { ask: faTutorRequest, gate: async () => { if (await faRestoreAuthUser()) return true; view = "auth"; render(); return false; } };
   window.FADictionaryView = faDictionaryView;
 
   document.addEventListener("click", async (event) => {
