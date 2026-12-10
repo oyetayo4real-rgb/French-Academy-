@@ -4,8 +4,12 @@ on:
   pull_request:
     paths:
       - "supabase/functions/**"
+      - "supabase/migrations/**"
+      - "supabase/tests/**"
       - "features/ai-classroom.js"
       - "features/ai-classroom.css"
+      - "features/live-voice.js"
+      - "scripts/check-live-voice-browser.mjs"
       - "features/french-intelligence-compat.mjs"
       - "features/french-intelligence-core-v1.mjs"
       - "scripts/check-french-intelligence-correctness.mjs"
@@ -58,26 +62,46 @@ jobs:
           create role authenticated;
           create role service_role;
           create schema auth;
-          create table auth.users (id uuid primary key);
-          create table public.profiles (id uuid primary key references auth.users(id), role text);
-          create table public.ai_usage (
-            user_id uuid not null references auth.users(id),
-            day date not null,
-            n integer not null default 0,
-            primary key (user_id, day)
+          create table auth.users (
+            id uuid primary key,
+            raw_user_meta_data jsonb not null default '{}'::jsonb
           );
+          create function auth.uid() returns uuid
+            language sql stable
+            as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
           insert into auth.users (id) values (:'test_uid');
-          insert into public.profiles (id, role) values (:'test_uid', 'student');
           SQL
-      - name: Apply reservation SQL and run transactional acceptance/rollback
+      - name: Apply isolated staging schema migrations
         env:
           PGPASSWORD: postgres
         run: |
-          psql -h 127.0.0.1 -U postgres -d tutor_test -v test_uid="$TUTOR_TEST_UID" -v ON_ERROR_STOP=1 -f supabase/migrations/20261105133000_ai_use_reservations.sql
-          psql -h 127.0.0.1 -U postgres -d tutor_test -v test_uid="$TUTOR_TEST_UID" -v ON_ERROR_STOP=1 -f supabase/tests/ai_use_reservations.sql
-          psql -h 127.0.0.1 -U postgres -d tutor_test -v ON_ERROR_STOP=1 -f supabase/rollback/20261105133000_ai_use_reservations.sql
+          psql -h 127.0.0.1 -U postgres -d tutor_test -v test_uid="$TUTOR_TEST_UID" -v ON_ERROR_STOP=1 -f supabase/migrations/20261119102000_staging_tutor_quota_baseline.sql
+          psql -h 127.0.0.1 -U postgres -d tutor_test -v test_uid="$TUTOR_TEST_UID" -v ON_ERROR_STOP=1 -f supabase/migrations/20261119100000_user_state_progress_sync.sql
+      - name: Apply and validate tutor learning memory SQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d tutor_test -v test_uid="$TUTOR_TEST_UID" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118190000_tutor_learning_memory.sql
+          psql -h 127.0.0.1 -U postgres -d tutor_test -v test_uid="$TUTOR_TEST_UID" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118202000_tutor_learning_memory_rpc.sql
+          psql -h 127.0.0.1 -U postgres -d tutor_test -v test_uid="$TUTOR_TEST_UID" -v ON_ERROR_STOP=1 -f supabase/tests/tutor_learning_memory.sql
+      - name: Apply and test voice quota preflight migration
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d tutor_test -v test_uid="$TUTOR_TEST_UID" -v ON_ERROR_STOP=1 -f supabase/migrations/20261122202618_ai_use_voice_preflight.sql
+          psql -h 127.0.0.1 -U postgres -d tutor_test -v test_uid="$TUTOR_TEST_UID" -v ON_ERROR_STOP=1 -f supabase/tests/ai_use_voice_preflight.sql
+          psql -h 127.0.0.1 -U postgres -d tutor_test -v ON_ERROR_STOP=1 -f supabase/rollback/20261122202618_ai_use_voice_preflight.sql
+
       - name: Run tutor-v2 mocked-fetch tests (network permission not granted)
         run: deno test supabase/functions/tutor-v2/index.test.ts
+      - name: Type-check live voice edge functions
+        run: |
+          deno check --node-modules-dir=auto supabase/functions/live-voice-session/index.ts
+          deno check --node-modules-dir=auto supabase/functions/live-voice-groq/index.ts
+      - name: Run live voice mocked edge-function tests
+        run: |
+          deno test supabase/functions/live-voice-session/index.test.ts
+          deno test supabase/functions/live-voice-groq/index.test.ts
       - name: Set up Node.js for browser test
         uses: actions/setup-node@v4
         with:
@@ -99,5 +123,9 @@ jobs:
           exit 1
       - name: Verify retry state in Chromium using mocked API only
         run: node scripts/check-tutor-retry-browser.mjs
+      - name: Verify live voice fallback and microphone recovery in Chromium
+        env:
+          BASE_URL: http://127.0.0.1:4173
+        run: node scripts/check-live-voice-browser.mjs
       - name: Verify Tutor Markdown renderer, security and responsive links
         run: node scripts/check-tutor-renderer.mjs
