@@ -5,7 +5,6 @@
   let active = false, busy = false, provider = "none", sessionId = 0, playAt = 0;
   let playing = new Set(), recorder = null, chunks = [], speechStarted = 0, lastVoiceAt = 0;
   let groqTurnBusy = false, groqResponseSpeaking = false, lastTranscript = "", geminiFailure = "", geminiAudioPackets = 0;
-  let stagingTestRecorder = null, stagingTestStream = null, stagingTestChunks = [], stagingTestBusy = false, stagingTestUsed = false, stagingLastResponse = "";
   let geminiReady = false, geminiRecovering = false, geminiResumeHandle = "", geminiConnectionEpoch = 0;
   let assistantDraftText = "", assistantDraftNode = null, assistantFinalizeTimer = null;
   const ASSISTANT_TURN_SETTLE_MS = 2000;
@@ -21,7 +20,7 @@
       badge.dataset.provider = provider;
       badge.setAttribute("aria-label", badge.textContent);
       badge.style.cssText = "display:inline-flex;align-items:center;justify-content:center;max-width:100%;padding:7px 11px;border:1px solid var(--bd);border-radius:999px;font-size:13px;font-weight:700;line-height:1.3;white-space:normal;background:var(--bg);color:var(--tx)";
-      if (provider === "groq") { badge.style.borderColor = "var(--ok)"; badge.style.color = "var(--ok)"; }
+      if (provider === "groq") { badge.style.borderColor = "var(--ok)"; badge.style.color = "var(--ok)"; badge.title = geminiFailure ? "Gemini unavailable: " + geminiFailure : "Groq voice backup active"; }
       else if (provider === "recovering") { badge.style.borderColor = "var(--ac)"; badge.style.color = "var(--ac)"; }
     }
   }
@@ -85,52 +84,16 @@
     }
     return assistantDraftText;
   }
-  function ensureGroqReplayControls(panel) {
-    const area = panel?.querySelector("#faGroqTestArea");
-    if (!area) return;
-    if (!$("faGroqTestReplay")) {
-      const replay = document.createElement("button");
-      replay.id = "faGroqTestReplay";
-      replay.type = "button";
-      replay.className = "g";
-      replay.hidden = true;
-      replay.style.marginLeft = "8px";
-      replay.textContent = "🔊 Play Groq response";
-      area.appendChild(replay);
-    }
-    if (!$("faGroqSpeechProbe")) {
-      const probe = document.createElement("button");
-      probe.id = "faGroqSpeechProbe";
-      probe.type = "button";
-      probe.className = "g";
-      probe.style.marginTop = "8px";
-      probe.textContent = "Test short French voice";
-      area.appendChild(probe);
-    }
-    if (!$("faGroqSpeechDiagnostics")) {
-      const diagnostics = document.createElement("p");
-      diagnostics.id = "faGroqSpeechDiagnostics";
-      diagnostics.className = "mu";
-      diagnostics.setAttribute("role", "status");
-      diagnostics.setAttribute("aria-live", "polite");
-      diagnostics.style.marginBottom = "0";
-      area.appendChild(diagnostics);
-    }
-  }
   function mount() {
     const existingPanel = $("faLivePanel");
     if (existingPanel) {
-      ensureGroqReplayControls(existingPanel);
-      const diagnostics = $("faGroqTestArea");
-      if (diagnostics) diagnostics.hidden = !(bridge()?.isStagingGroqTestAvailable?.());
       return;
     }
     const heading = [...document.querySelectorAll("h1")].find(n => /Académie French Intelligence|AI French tutor/i.test(n.textContent || ""));
     if (!heading) return;
     const section = document.createElement("section");
     section.id = "faLivePanel"; section.className = "card";
-    section.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">🎙️ Académie Live Conversation</h2><span id="faLiveProvider" class="mu" data-provider="none" aria-live="polite">○ Not connected</span></div><p class="mu">Speak naturally in French or English. Académie listens continuously and you can interrupt its response.</p><label class="mu" for="faLiveMode">Teaching style</label><select id="faLiveMode" style="width:100%;padding:10px;border:1px solid var(--bd);border-radius:9px;background:var(--bg);color:var(--tx)"><option value="guided">Guided lesson — teach, practise, correct</option><option value="conversation">Free conversation practice</option></select><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button id="faLiveStart" type="button">Start speaking</button><button id="faLiveStop" type="button" class="g" disabled>End conversation</button></div><div id="faGroqTestArea" hidden style="margin-top:14px;padding:12px;border:1px dashed var(--bd);border-radius:10px"><strong>Staging diagnostics</strong><p class="mu">One isolated Groq request. This does not start Gemini or save learning memory.</p><button id="faGroqTest" type="button" class="g">Test Groq (staging)</button><button id="faGroqTestReplay" type="button" class="g" hidden style="margin-left:8px">🔊 Play Groq response</button></div><p id="faLiveStatus" class="mu" role="status" aria-live="polite">Ready. Microphone permission is requested only when you start.</p><div id="faLiveTranscript" aria-live="polite" style="max-height:220px;overflow:auto"></div>';
-    if (bridge()?.isStagingGroqTestAvailable?.()) $("faGroqTestArea").hidden = false;
+    section.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">🎙️ Académie Live Conversation</h2><span id="faLiveProvider" class="mu" data-provider="none" aria-live="polite">○ Not connected</span></div><p class="mu">Speak naturally in French or English. Académie listens continuously and you can interrupt its response.</p><label class="mu" for="faLiveMode">Teaching style</label><select id="faLiveMode" style="width:100%;padding:10px;border:1px solid var(--bd);border-radius:9px;background:var(--bg);color:var(--tx)"><option value="guided">Guided lesson — teach, practise, correct</option><option value="conversation">Free conversation practice</option></select><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button id="faLiveStart" type="button">Start speaking</button><button id="faLiveStop" type="button" class="g" disabled>End conversation</button></div><p id="faLiveStatus" class="mu" role="status" aria-live="polite">Ready. Microphone permission is requested only when you start.</p><div id="faLiveTranscript" aria-live="polite" style="max-height:220px;overflow:auto"></div>';
     heading.insertAdjacentElement("afterend", section);
   }
   function b64(bytes) {
@@ -311,9 +274,30 @@
   let genaiSdkPromise = null;
   function loadGoogleGenAI() {
     if (!genaiSdkPromise) {
-      genaiSdkPromise = import("https://esm.sh/@google/genai@2.32.0?bundle").catch(() =>
-        import("https://cdn.jsdelivr.net/npm/@google/genai@2.32.0/+esm")
-      );
+      let timeoutId;
+      const imports = (async () => {
+        let firstError;
+        try {
+          const sdk = await import("https://esm.sh/@google/genai@2.32.0?bundle");
+          if (typeof sdk.GoogleGenAI !== "function") throw new Error("Google Gen AI SDK export was missing.");
+          return sdk;
+        } catch (error) { firstError = error; }
+        try {
+          const sdk = await import("https://cdn.jsdelivr.net/npm/@google/genai@2.32.0/+esm");
+          if (typeof sdk.GoogleGenAI !== "function") throw new Error("Google Gen AI SDK export was missing.");
+          return sdk;
+        } catch (secondError) {
+          throw new Error("Google Gen AI SDK could not load from either CDN. " +
+            String(secondError?.message || firstError?.message || "Network or module error").slice(0, 180));
+        }
+      })();
+      const timeout = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error("Google Gen AI SDK download timed out after 15 seconds.")), 15000);
+      });
+      genaiSdkPromise = Promise.race([imports, timeout]).catch(error => {
+        genaiSdkPromise = null;
+        throw error;
+      }).finally(() => clearTimeout(timeoutId));
     }
     return genaiSdkPromise;
   }
@@ -440,74 +424,10 @@
       if (result.text) {
         line("Académie AI", result.text);
         const spoken = await speak(result.text, "fr");
-        if (!spoken) status("Groq answered in text, but this device did not confirm speech playback. Tap the visible Play response control to retry.", true);
+        if (!spoken) status("Groq answered in text, but this device did not confirm speech playback. Check device volume and speech settings.", true);
       }
       if (active && provider === "groq" && !groqResponseSpeaking) status("Groq backup is active — listening continuously.");
     } finally { groqTurnBusy = false; }
-  }
-  async function stagingGroqTest() {
-    const button = $("faGroqTest");
-    if (stagingTestBusy) {
-      if (stagingTestRecorder && stagingTestRecorder.state !== "inactive") { button.disabled = true; button.textContent = "Processing one test…"; stagingTestRecorder.stop(); }
-      return;
-    }
-    if (stagingTestUsed) { status("This page has already sent its single Groq staging test. Reload only if you intentionally need another test.", true); return; }
-    const app = bridge();
-    if (!app?.isSignedIn?.() || !app?.isStagingGroqTestAvailable?.()) { status("The isolated Groq test is available only to signed-in users on the approved staging preview.", true); return; }
-    if (active || busy) { status("End the normal Gemini conversation before running the isolated Groq test.", true); return; }
-    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { status("This browser cannot record audio for the staging test.", true); return; }
-    primeSpeechFromGesture();
-    stagingTestBusy = true; button.textContent = "Stop and send one test";
-    try {
-      status("Requesting microphone for one isolated Groq test…");
-      stagingTestStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-      const type = recorderType();
-      stagingTestRecorder = new MediaRecorder(stagingTestStream, type ? { mimeType: type } : undefined);
-      stagingTestChunks = [];
-      stagingTestRecorder.ondataavailable = event => { if (event.data?.size) stagingTestChunks.push(event.data); };
-      stagingTestRecorder.onstop = async () => {
-        const mime = stagingTestRecorder?.mimeType || "audio/webm";
-        const blob = new Blob(stagingTestChunks, { type: mime });
-        stagingTestRecorder = null; stagingTestChunks = [];
-        stagingTestStream?.getTracks().forEach(track => track.stop()); stagingTestStream = null;
-        stagingTestUsed = true; button.disabled = true; button.textContent = "Test already used";
-        try {
-          if (blob.size < 1500) throw new Error("Recording was too short. Reload the preview before another test.");
-          if (blob.size > 2 * 1024 * 1024) throw new Error("Recording exceeded the 2 MB staging test limit.");
-          const ctx = app.context?.() || {}, settings = config(), payload = new FormData();
-          payload.append("audio", blob, "groq-staging-test.webm"); payload.append("language", settings.language); payload.append("level", settings.level);
-          payload.append("history", JSON.stringify((ctx.recent || []).slice(-2))); payload.append("useLearningMemory", "false"); payload.append("stagingTest", "true");
-          status("Sending exactly one authenticated Groq staging request…");
-          const result = await app.groqTurn(payload);
-          if (result.transcript) line("You (Groq test)", result.transcript);
-
-          if (!result.text) throw new Error("Groq returned no tutor text. Transcription may have succeeded, but response generation did not.");
-
-          stagingLastResponse = result.text;
-
-          line("Académie AI (Groq test)", result.text);
-
-          ensureGroqReplayControls($("faLivePanel"));
-          const replay = $("faGroqTestReplay");
-          if (replay) replay.hidden = false;
-          speechDiagnostic("Groq text response received. You can replay it without sending another request.");
-
-          status("Groq generated a response. Testing spoken playback…");
-
-          const spoken = await speak(stagingLastResponse, "fr");
-
-          if (spoken) status("Groq staging test passed: transcription, response generation and browser speech playback completed. Gemini settings and learning memory were not changed.");
-
-          else status("Groq transcription and text response passed, but browser speech playback could not be confirmed. Tap Play Groq response; this will not send another API request.", true);
-        } catch (error) { status("Groq staging test failed: " + String(error?.message || error).slice(0, 220), true); }
-        finally { stagingTestBusy = false; }
-      };
-      stagingTestRecorder.start(250);
-      status("Recording one short test. Speak a sentence, then tap Stop and send one test.");
-    } catch (error) {
-      stagingTestStream?.getTracks().forEach(track => track.stop()); stagingTestStream = null; stagingTestRecorder = null; stagingTestBusy = false;
-      button.disabled = false; button.textContent = "Test Groq (staging)"; status(error?.message || "Could not start the staging test recording.", true);
-    }
   }
   function onAudioFrame(input) {
     if (!active || !input?.length) return;
@@ -608,12 +528,14 @@
         }
       });
       try {
-        status("Preparing Google's official Live SDK…");
-        await loadGoogleGenAI();
+        // Obtain the token first so a browser CDN failure cannot prevent the
+        // authenticated Gemini endpoint from being reached and diagnosed.
         status("Requesting a fresh Gemini Live session token…");
         const ticket = await app.request(settings);
         if (!ticket?.ephemeral_token) throw new Error("Gemini Live could not authorize this session.");
         settings.instructions = ticket.instructions || "";
+        status("Gemini session authorized. Loading Google's Live SDK…");
+        await loadGoogleGenAI();
         await connectGemini(ticket.ephemeral_token, settings, id);
         provider = "gemini"; $("faLiveStop").disabled = false;
         const startButton = $("faLiveStart");
@@ -653,24 +575,8 @@
   document.addEventListener("click", event => {
     if (event.target?.id === "faLiveStart") start();
     if (event.target?.id === "faLiveStop") stop();
-    if (event.target?.id === "faGroqTest") stagingGroqTest();
-    if (event.target?.id === "faGroqSpeechProbe") {
-      primeSpeechFromGesture();
-      speechDiagnostic("Short French voice test requested. Expected phrase: Bonjour. Comment ça va ?");
-      void speak("Bonjour. Comment ça va ?", "fr").then(spoken => {
-        if (!spoken) status("The short French voice test did not start successfully. Read the speech diagnostics.", true);
-        else status("The browser completed the short French voice test. Please confirm whether you heard it.");
-      });
-      return;
-    }
-    if (event.target?.id === "faGroqTestReplay" && stagingLastResponse) {
-      primeSpeechFromGesture();
-      speechDiagnostic("Manual replay requested from a direct button tap.");
-      void speak(stagingLastResponse, "fr").then(spoken => {
-        if (!spoken) status("Replay did not complete. Check the speech diagnostics and Android text-to-speech settings.", true);
-      });
-    }
+
   });
   new MutationObserver(mount).observe(document.body, { childList: true, subtree: true });
-  mount(); window.addEventListener("pagehide", () => { void stop(); stagingTestStream?.getTracks().forEach(track => track.stop()); });
+  mount(); window.addEventListener("pagehide", () => { void stop(); });
 })();
