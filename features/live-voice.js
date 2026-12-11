@@ -11,7 +11,16 @@
   const $ = id => document.getElementById(id);
   const bridge = () => window.FA_LIVE_VOICE_CONTEXT;
   const now = () => performance.now();
+  function emit(state, text) { try { window.dispatchEvent(new CustomEvent("fa-live-state", { detail: { state, text: text || "" } })); } catch {} }
+  function emitFromStatus(message) {
+    const m = String(message || ""); let st = "";
+    if (/^(Listening|Gemini Live connected|Groq backup is active|Microphone restored|Audio restored|Microphone audio is streaming)/i.test(m)) st = "listening";
+    else if (/^(Understanding|Requesting|Gemini session|Loading|Gemini connection interrupted|Switching)/i.test(m)) st = "thinking";
+    else if (/^Conversation ended/i.test(m)) st = "idle";
+    if (st) emit(st, m);
+  }
   function status(message, bad) {
+    emitFromStatus(message);
     const node = $("faLiveStatus");
     if (node) { node.textContent = message; node.style.color = bad ? "var(--bad)" : "var(--mu)"; }
     const badge = $("faLiveProvider");
@@ -85,6 +94,8 @@
     return assistantDraftText;
   }
   function mount() {
+    // Académie's room (features/tutor-live.mjs) now owns the live-voice screen, so no second panel is added to the tutor page.
+    return;
     const existingPanel = $("faLivePanel");
     if (existingPanel) {
       return;
@@ -148,7 +159,7 @@
     channel.set(samples);
     const node = audio.createBufferSource(); node.buffer = buffer; node.connect(audio.destination);
     const start = Math.max(audio.currentTime + 0.02, playAt); node.start(start); playAt = start + buffer.duration;
-    playing.add(node); node.onended = () => playing.delete(node);
+    playing.add(node); emit("speaking"); node.onended = () => { playing.delete(node); if (!playing.size) setTimeout(() => { if (active && !playing.size) emit("listening"); }, 600); };
   }
   function stopPlayback() {
     for (const node of playing) { try { node.stop(); } catch {} }
@@ -210,6 +221,7 @@
       utterance.onstart = () => {
         started = true;
         groqResponseSpeaking = true;
+        emit("speaking");
         speechDiagnostic("Speech engine onstart received; " + snapshot() + ". This does not prove physical audio was audible.");
         status("Speech engine started the answer. Check that your device volume is audible.");
       };
@@ -578,5 +590,6 @@
 
   });
   new MutationObserver(mount).observe(document.body, { childList: true, subtree: true });
+  window.FALiveVoice = { start, stop, isActive: () => active };
   mount(); window.addEventListener("pagehide", () => { void stop(); });
 })();

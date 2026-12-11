@@ -1,0 +1,23 @@
+// Node checks for the Académie live room wiring. The voice itself is features/live-voice.js and is tested by check-live-voice-browser.mjs.
+import { readFileSync } from "node:fs";
+let failed = 0;
+const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!ok) failed++; };
+const room = readFileSync("features/tutor-live.mjs", "utf8");
+const lv = readFileSync("features/live-voice.js", "utf8");
+const ai = readFileSync("features/ai-classroom.js", "utf8");
+const sw = readFileSync("sw.js", "utf8");
+const core = JSON.parse(sw.match(/CORE=(\[[^\]]*\])/)[1]);
+check(core.filter(x => x === "/features/tutor-live.mjs").length === 1, "sw.js caches the live room file exactly once");
+check(core.includes("/features/live-voice.js"), "sw.js still caches the voice engine");
+check(new Set(core).size === core.length, "sw.js CORE has no duplicate entries");
+check(Number(sw.match(/const V="fa-v(\d+)"/)[1]) >= 56, "sw.js version was bumped");
+check(readFileSync("index.html", "utf8").includes('src="/features/tutor-live.mjs"'), "index.html loads the live room");
+check(lv.includes("window.FALiveVoice") && lv.includes("fa-live-state"), "the voice engine exposes start, stop and state events");
+check(/function mount\(\) \{[^}]*return;/.test(lv), "the engine no longer adds its own panel to the tutor page");
+check(!ai.includes('id="faLivePanel"') && ai.includes('id="faTutorLive"'), "the tutor page has one launcher card and no second live panel");
+check(!ai.includes("FATutorLive"), "ai-classroom.js has no extra voice bridge");
+check(room.includes("FALiveVoice") && room.includes("faLiveTranscript") && room.includes("faLiveStart"), "the room drives the engine through its own controls");
+check(!/SpeechRecognition|speechSynthesis|FATutorLive|getUserMedia|WebSocket/.test(room), "the room has no voice logic of its own");
+check(readFileSync("features/app-hub.mjs", "utf8").includes("Live tutor"), "the All features page lists the live conversation");
+check(!/Léo/.test(room + lv + ai), "the bot is called Académie everywhere");
+process.exit(failed ? 1 : 0);

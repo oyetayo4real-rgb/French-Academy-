@@ -10,6 +10,7 @@ const SECTIONS = [
   ] },
   { t: "Parler et écouter", items: [
     { i: "🗣️", n: "Speaking lab", d: "Listen, repeat and practise speaking.", act: { click: "hs" } },
+    { i: "🎙️", n: "Live tutor (talk out loud)", d: "Speak with Académie, the robot tutor. It listens, answers out loud and corrects you.", act: { live: true } },
     { i: "🤖", n: "AI French tutor", d: "Chat with the tutor, ask questions and get corrections.", act: { click: "htutor" } },
     { i: "🔊", n: "Sound check", d: "Test and choose the French voice on your phone.", act: { scrollText: ["Sound check"] } }
   ] },
@@ -53,6 +54,7 @@ function available(item) {
   const a = item.act;
   if (item.only === "tdash") return !!byId("tdash");
   if (item.only === "install") return !!byId("tinst") || !!findCard(a.scrollText);
+  if (a.live) return typeof window.FAOpenLiveTutor === "function";
   if (a.click && !a.scrollText) return !!byId(a.click);
   if (a.fi) return !!byId("hfrenchint");
   if (a.scroll) return !!document.querySelector("#app " + a.scroll);
@@ -61,6 +63,7 @@ function available(item) {
 }
 async function run(item) {
   const a = item.act;
+  if (a.live && typeof window.FAOpenLiveTutor === "function") { window.FAOpenLiveTutor(); return true; }
   if (a.click && byId(a.click)) { byId(a.click).click(); return true; }
   if (a.fi) {
     byId("hfrenchint")?.click();
