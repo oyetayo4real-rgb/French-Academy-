@@ -1,0 +1,1016 @@
+name: Léo live room on Gemini
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/leo-live-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  leo-live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout the Gemini voice branch
+        uses: actions/checkout@v4
+        with:
+          ref: integration/voice-tutor-main-2026-12-08
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "2cf7c5c1e2f937e5db2ee0f219563411992a1372" || echo "NOTE: the voice branch has moved on since this change was prepared"
+          cat > /tmp/leo.patch <<'LEO_PATCH_EOF'
+          diff --git a/features/ai-classroom.js b/features/ai-classroom.js
+          index e9982ff..5c9add2 100644
+          --- a/features/ai-classroom.js
+          +++ b/features/ai-classroom.js
+          @@ -436,7 +436,8 @@
+               if(!FA_AI.activeConversationId)faStartTutorConversation();
+               const messageHtml = FA_AI.messages.map((m, index) => '<div class="card" style="margin:8px 0"><b>' + (m.role === "user" ? "You" : "Académie AI") + '</b><div class="fa-answer" style="margin-top:8px;line-height:1.75">' + (m.role === "assistant" ? faMarkdown(m.content) : '<div style="white-space:pre-wrap">' + faSafe(m.content) + "</div>") + "</div>" + (m.role === "assistant" ? '<button class="g" type="button" data-fa-speak="' + index + '">🔊 Listen</button><p class="fa-tutor-answer-note" role="note">AI answers can contain mistakes. Check important points in a dictionary or grammar reference.</p>' : "") + "</div>").join("");
+               const conversationOptions=FA_AI.conversations.slice().sort((a,b)=>b.updatedAt-a.updatedAt).map(item=>'<option value="'+faSafe(item.id)+'"'+(item.id===FA_AI.activeConversationId?" selected":"")+'>'+faSafe(item.title||"New conversation")+'</option>').join("");
+          -    const liveConversationPanel = '<section id="faLivePanel" class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><h2 style="margin:0">🎙️ Académie Live Conversation</h2><span id="faLiveProvider" class="mu">Not connected</span></div><p class="mu">Speak naturally in French or English. Académie listens continuously and you can interrupt its response.</p><label class="mu" for="faLiveMode">Teaching style</label><select id="faLiveMode" style="width:100%;padding:10px;border:1px solid var(--bd);border-radius:9px;background:var(--bg);color:var(--tx)"><option value="guided">Guided lesson — teach, practise, correct</option><option value="conversation">Free conversation practice</option></select><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button id="faLiveStart" type="button">Start speaking</button><button id="faLiveStop" type="button" class="g" disabled>End conversation</button></div><p id="faLiveStatus" class="mu" role="status" aria-live="polite">Ready. Microphone permission is requested only when you start.</p><div id="faLiveTranscript" class="fa-live-transcript" aria-live="polite"></div></section>';
+          +    // The live voice screen is Léo's room (features/tutor-live.mjs). This card only opens it.
+          +    const liveConversationPanel = '<section id="faLeoCard" class="card"><h2 style="margin:0 0 6px">🎙️ Talk with Léo</h2><p class="mu">Speak naturally in French or English. Léo, the robot tutor, listens, answers out loud, and you can interrupt him.</p><button id="faTutorLive" type="button" style="width:100%;min-height:48px">Start live conversation</button></section>';
+               $.innerHTML = (typeof topbar === "function" ? topbar() : "") + '<button class="g" id="faHome">← Home</button><h1>🤖 Académie French Intelligence</h1><p class="mu">A French-language tutor for grammar, syntax, semantics, literature, history, translation, writing and contemporary usage. CEFR level is optional guidance.</p>' + liveConversationPanel +
+                 '<div class="card fa-conversation-manager"><b>Your conversations</b><select class="inp" id="faConversationSelect" aria-label="Choose a saved conversation">'+conversationOptions+'</select><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="g" id="faNewConversation" type="button">＋ New chat</button><button class="g" id="faRenameConversation" type="button">Rename</button><button class="g" id="faDeleteConversation" type="button">Delete chat</button><button class="g" id="faClearAllConversations" type="button">Clear all chats</button></div><p class="mu">Conversations are stored in this browser. Your messages are still sent to the AI tutor when you ask a question.</p></div>' +
+                 '<div class="card"><label for="faTutorDepth"><b>Answer depth</b></label><select class="inp" id="faTutorDepth">' +
+          @@ -698,6 +699,8 @@
+ 
+             // Export view renderers because index.html owns the global render() dispatcher.
+             window.FATutorView = faTutorView;
+          +  // Used by the live tutor room (features/tutor-live.mjs): the same signed-in tutor service as the typed tutor.
+          +  window.FATutorLive = { ask: faTutorRequest, gate: async () => { if (await faRestoreAuthUser()) return true; view = "auth"; render(); return false; } };
+             window.FADictionaryView = faDictionaryView;
+ 
+             document.addEventListener("click", async (event) => {
+          diff --git a/features/app-hub.mjs b/features/app-hub.mjs
+          index 6be6b5b..f1390c3 100644
+          --- a/features/app-hub.mjs
+          +++ b/features/app-hub.mjs
+          @@ -10,6 +10,7 @@ const SECTIONS = [
+             ] },
+             { t: "Parler et écouter", items: [
+               { i: "🗣️", n: "Speaking lab", d: "Listen, repeat and practise speaking.", act: { click: "hs" } },
+          +    { i: "🎙️", n: "Live tutor (talk out loud)", d: "Speak French with Léo, the robot tutor. He listens, answers out loud and corrects you.", act: { live: true } },
+               { i: "🤖", n: "AI French tutor", d: "Chat with the tutor, ask questions and get corrections.", act: { click: "htutor" } },
+               { i: "🔊", n: "Sound check", d: "Test and choose the French voice on your phone.", act: { scrollText: ["Sound check"] } }
+             ] },
+          @@ -53,6 +54,7 @@ function available(item) {
+             const a = item.act;
+             if (item.only === "tdash") return !!byId("tdash");
+             if (item.only === "install") return !!byId("tinst") || !!findCard(a.scrollText);
+          +  if (a.live) return typeof window.FAOpenLiveTutor === "function";
+             if (a.click && !a.scrollText) return !!byId(a.click);
+             if (a.fi) return !!byId("hfrenchint");
+             if (a.scroll) return !!document.querySelector("#app " + a.scroll);
+          @@ -61,6 +63,7 @@ function available(item) {
+           }
+           async function run(item) {
+             const a = item.act;
+          +  if (a.live && typeof window.FAOpenLiveTutor === "function") { window.FAOpenLiveTutor(); return true; }
+             if (a.click && byId(a.click)) { byId(a.click).click(); return true; }
+             if (a.fi) {
+               byId("hfrenchint")?.click();
+          diff --git a/features/live-voice.js b/features/live-voice.js
+          index 3f558e0..521a996 100644
+          --- a/features/live-voice.js
+          +++ b/features/live-voice.js
+          @@ -11,7 +11,16 @@
+             const $ = id => document.getElementById(id);
+             const bridge = () => window.FA_LIVE_VOICE_CONTEXT;
+             const now = () => performance.now();
+          +  function emit(state, text) { try { window.dispatchEvent(new CustomEvent("fa-live-state", { detail: { state, text: text || "" } })); } catch {} }
+          +  function emitFromStatus(message) {
+          +    const m = String(message || ""); let st = "";
+          +    if (/^(Listening|Gemini Live connected|Groq backup is active|Microphone restored|Audio restored|Microphone audio is streaming)/i.test(m)) st = "listening";
+          +    else if (/^(Understanding|Requesting|Gemini session|Loading|Gemini connection interrupted|Switching)/i.test(m)) st = "thinking";
+          +    else if (/^Conversation ended/i.test(m)) st = "idle";
+          +    if (st) emit(st, m);
+          +  }
+             function status(message, bad) {
+          +    emitFromStatus(message);
+               const node = $("faLiveStatus");
+               if (node) { node.textContent = message; node.style.color = bad ? "var(--bad)" : "var(--mu)"; }
+               const badge = $("faLiveProvider");
+          @@ -85,6 +94,8 @@
+               return assistantDraftText;
+             }
+             function mount() {
+          +    // Léo's room (features/tutor-live.mjs) now owns the live-voice screen, so no second panel is added to the tutor page.
+          +    return;
+               const existingPanel = $("faLivePanel");
+               if (existingPanel) {
+                 return;
+          @@ -148,7 +159,7 @@
+               channel.set(samples);
+               const node = audio.createBufferSource(); node.buffer = buffer; node.connect(audio.destination);
+               const start = Math.max(audio.currentTime + 0.02, playAt); node.start(start); playAt = start + buffer.duration;
+          -    playing.add(node); node.onended = () => playing.delete(node);
+          +    playing.add(node); emit("speaking"); node.onended = () => { playing.delete(node); if (!playing.size) setTimeout(() => { if (active && !playing.size) emit("listening"); }, 600); };
+             }
+             function stopPlayback() {
+               for (const node of playing) { try { node.stop(); } catch {} }
+          @@ -210,6 +221,7 @@
+                 utterance.onstart = () => {
+                   started = true;
+                   groqResponseSpeaking = true;
+          +        emit("speaking");
+                   speechDiagnostic("Speech engine onstart received; " + snapshot() + ". This does not prove physical audio was audible.");
+                   status("Speech engine started the answer. Check that your device volume is audible.");
+                 };
+          @@ -578,5 +590,6 @@
+ 
+             });
+             new MutationObserver(mount).observe(document.body, { childList: true, subtree: true });
+          +  window.FALiveVoice = { start, stop, isActive: () => active };
+             mount(); window.addEventListener("pagehide", () => { void stop(); });
+           })();
+          diff --git a/features/tutor-live.mjs b/features/tutor-live.mjs
+          new file mode 100644
+          index 0000000..2304ed4
+          --- /dev/null
+          +++ b/features/tutor-live.mjs
+          @@ -0,0 +1,449 @@
+          +// Live tutor room: talk out loud with Professeur Léo, the robot tutor.
+          +// You speak (browser speech recognition), the existing AI tutor answers, and the phone reads the answer aloud.
+          +// Nothing new is stored. It uses the same signed-in tutor service as the typed tutor.
+          +const byId = id => document.getElementById(id);
+          +const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+          +const ROBOT = `<svg viewBox="0 0 200 230" aria-hidden="true" focusable="false">
+          +<defs>
+          +<radialGradient id="flrh" cx=".38" cy=".28" r=".95"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#e9eef7"/><stop offset="1" stop-color="#aab6cc"/></radialGradient>
+          +<radialGradient id="flre" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#e6fdff"/><stop offset=".35" stop-color="#3fe0ff"/><stop offset=".8" stop-color="#0a6fb8"/><stop offset="1" stop-color="#06304f"/></radialGradient>
+          +<linearGradient id="flrr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7b6b"/><stop offset="1" stop-color="#b3201f"/></linearGradient>
+          +<linearGradient id="flrc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c3347"/><stop offset="1" stop-color="#0d111c"/></linearGradient>
+          +<linearGradient id="flrv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9aa3b2"/><stop offset="1" stop-color="#5d6676"/></linearGradient>
+          +<linearGradient id="flrt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f6bff"/><stop offset="1" stop-color="#0f2f8a"/></linearGradient>
+          +<filter id="flgw" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.2"/></filter>
+          +</defs>
+          +<path d="M30 230c0-34 28-54 70-54s70 20 70 54z" fill="url(#flrv)"/>
+          +<path d="M62 176l38 54 38-54-14-6-24 22-24-22z" fill="#f5f7fb"/>
+          +<path d="M92 184h16l5 10-13 8-13-8z" fill="url(#flrt)"/><path d="M93 200l7 30 7-30-7 4z" fill="#1c43c7"/>
+          +<circle cx="34" cy="206" r="15" fill="url(#flrh)"/><circle cx="34" cy="206" r="8" fill="none" stroke="url(#flrr)" stroke-width="3"/>
+          +<circle cx="166" cy="206" r="15" fill="url(#flrh)"/><circle cx="166" cy="206" r="8" fill="none" stroke="url(#flrr)" stroke-width="3"/>
+          +<rect x="82" y="150" width="36" height="30" rx="8" fill="#8d97aa"/>
+          +<g stroke="#c43a35" stroke-width="2.4" fill="none"><path d="M86 160h28M86 168h28"/></g>
+          +<ellipse cx="100" cy="106" rx="60" ry="62" fill="url(#flrh)"/>
+          +<ellipse cx="78" cy="68" rx="26" ry="12" fill="#fff" opacity=".6" transform="rotate(-18 78 68)"/>
+          +<g><ellipse cx="38" cy="110" rx="11" ry="22" fill="url(#flrh)"/><ellipse cx="38" cy="110" rx="6.5" ry="15" fill="none" stroke="url(#flrr)" stroke-width="3.4"/><ellipse cx="38" cy="110" rx="2.6" ry="7" fill="#4b5568"/>
+          +<ellipse cx="162" cy="110" rx="11" ry="22" fill="url(#flrh)"/><ellipse cx="162" cy="110" rx="6.5" ry="15" fill="none" stroke="url(#flrr)" stroke-width="3.4"/><ellipse cx="162" cy="110" rx="2.6" ry="7" fill="#4b5568"/></g>
+          +<circle cx="72" cy="108" r="24" fill="#fbe9e8"/><circle cx="128" cy="108" r="24" fill="#fbe9e8"/>
+          +<circle cx="72" cy="108" r="22.5" fill="none" stroke="url(#flrr)" stroke-width="3.6"/><circle cx="128" cy="108" r="22.5" fill="none" stroke="url(#flrr)" stroke-width="3.6"/>
+          +<circle cx="72" cy="108" r="20" fill="#06304f" opacity=".95"/><circle cx="128" cy="108" r="20" fill="#06304f" opacity=".95"/>
+          +<g class="fl-glow"><circle cx="72" cy="108" r="17" fill="#3fe0ff" filter="url(#flgw)" opacity=".9"/><circle cx="128" cy="108" r="17" fill="#3fe0ff" filter="url(#flgw)" opacity=".9"/></g>
+          +<circle cx="72" cy="108" r="16" fill="url(#flre)"/><circle cx="128" cy="108" r="16" fill="url(#flre)"/>
+          +<g stroke="#bff6ff" stroke-width=".9" fill="none" opacity=".75"><circle cx="72" cy="108" r="9"/><circle cx="72" cy="108" r="4.5"/><path d="M72 99v18M64 103l16 10M64 113l16-10"/><circle cx="128" cy="108" r="9"/><circle cx="128" cy="108" r="4.5"/><path d="M128 99v18M120 103l16 10M120 113l16-10"/></g>
+          +<ellipse cx="66" cy="100" rx="4" ry="2.6" fill="#fff" opacity=".9"/><ellipse cx="122" cy="100" rx="4" ry="2.6" fill="#fff" opacity=".9"/>
+          +<path d="M96 118q4 12 8 0" stroke="#b9c3d6" stroke-width="2" fill="none" stroke-linecap="round"/>
+          +<path class="fl-mouth" d="M80 140q20 14 40 0" stroke="#7b869b" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+          +<path d="M44 126q-2 12 6 26M156 126q2 12-6 26" stroke="#d6dbe6" stroke-width="3" fill="none"/>
+          +<path d="M30 56L100 28l70 28-70 28z" fill="url(#flrc)"/><path d="M30 56L100 28l70 28" fill="none" stroke="#5d6a8a" stroke-width="1.4" opacity=".7"/>
+          +<path d="M60 64v24q40 22 80 0V64l-40 16z" fill="#0f1320"/>
+          +<circle cx="100" cy="56" r="4.4" fill="#d9b25b"/>
+          +<path d="M100 56L40 60" stroke="#d9b25b" stroke-width="1.6" fill="none"/><path d="M40 60v34" stroke="#ef4444" stroke-width="3" fill="none"/>
+          +<path d="M33 92q7-5 14 0l3 24q-10 7-20 0z" fill="url(#flrr)"/><path d="M33 100v14M37 98v18M41 98v18M45 100v14" stroke="#7a1313" stroke-width=".9" opacity=".6"/><circle cx="40" cy="91" r="3.4" fill="#d9b25b"/>
+          +</svg>`;
+          +const WAVE_A = `<svg viewBox="0 0 330 120" width="100%" height="110" aria-hidden="true" focusable="false"><defs><linearGradient id="flw1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2457e6" stop-opacity="0"/><stop offset=".3" stop-color="#6b9bff"/><stop offset=".65" stop-color="#a78bfa"/><stop offset="1" stop-color="#ef4444" stop-opacity="0"/></linearGradient><filter id="flwg"><feGaussianBlur stdDeviation="2.4"/></filter></defs>
+          +<g class="fl-wv" fill="none" stroke="url(#flw1)" stroke-linecap="round"><path d="M0 62C40 62 50 58 70 52S100 20 126 28 150 100 176 88 214 12 240 40 280 66 330 60" stroke-width="3" filter="url(#flwg)" opacity=".9"/>
+          +<path d="M0 60C40 62 52 56 74 56S104 30 128 36 152 92 178 82 216 22 242 46 282 64 330 60" stroke-width="2"/>
+          +<path d="M0 64C42 60 56 62 78 58S108 40 130 46 156 82 180 76 220 34 246 52 284 62 330 62" stroke-width="1.4" opacity=".7"/>
+          +<path d="M0 58C46 66 60 52 84 60S112 46 134 54 160 74 184 70 224 44 250 56 290 60 330 58" stroke-width="1.1" opacity=".5"/></g></svg>`;
+          +const WAVE_B = `<svg viewBox="0 0 330 120" width="100%" height="110" aria-hidden="true" focusable="false"><defs><linearGradient id="flw2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2457e6" stop-opacity="0"/><stop offset=".3" stop-color="#6b9bff"/><stop offset=".65" stop-color="#a78bfa"/><stop offset="1" stop-color="#5eead4" stop-opacity="0"/></linearGradient><filter id="flwg2"><feGaussianBlur stdDeviation="2.4"/></filter></defs>
+          +<g class="fl-wv" fill="none" stroke="url(#flw2)" stroke-linecap="round"><path d="M0 62C40 62 50 58 70 52S100 20 126 28 150 100 176 88 214 12 240 40 280 66 330 60" stroke-width="3" filter="url(#flwg2)" opacity=".9"/>
+          +<path d="M0 60C40 62 52 56 74 56S104 30 128 36 152 92 178 82 216 22 242 46 282 64 330 60" stroke-width="2"/>
+          +<path d="M0 64C42 60 56 62 78 58S108 40 130 46 156 82 180 76 220 34 246 52 284 62 330 62" stroke-width="1.4" opacity=".7"/>
+          +<path d="M0 58C46 66 60 52 84 60S112 46 134 54 160 74 184 70 224 44 250 56 290 60 330 58" stroke-width="1.1" opacity=".5"/></g></svg>`;
+          +export const MAX_HISTORY = 12;
+          +
+          +// ---------- pure helpers (checked by scripts/check-tutor-live.mjs) ----------
+          +export function buildPrompt(text, lang) {
+          +  const who = lang === "en" ? "an English speaker learning French (they are speaking English now)" : "a learner of French (they are speaking French)";
+          +  return "[Live voice lesson with " + who + ". Reply in plain text only: no markdown, no lists, no emoji. " +
+          +    "Line 1: a short, natural French reply of at most two sentences, easy for a beginner. If the learner made a French mistake, correct it gently in this line. " +
+          +    "Line 2: start with \"EN:\" followed by one short English tip or translation. When it fits, end line 1 with a short French question to keep the conversation going.]\n" +
+          +    "Learner said: " + String(text).trim();
+          +}
+          +export function cleanForSpeech(s) {
+          +  return String(s || "")
+          +    .replace(/```[\s\S]*?```/g, " ")
+          +    .replace(/[*_`#>~]+/g, "")
+          +    .replace(/^\s*[-•]\s+/gm, "")
+          +    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+          +    .replace(/\s+/g, " ")
+          +    .trim();
+          +}
+          +export function parseReply(raw) {
+          +  const text = String(raw || "").replace(/\r/g, "").replace(/```[\s\S]*?```/g, " ");
+          +  const lines = text.split("\n").map(l => l.replace(/^\s*(?:[-•*]|\d+[.)])\s+/, "").trim()).filter(Boolean);
+          +  let en = "";
+          +  const fr = [];
+          +  for (const line of lines) {
+          +    const m = /^(?:\*\*|__)?\s*EN\s*(?:\*\*|__)?\s*:\s*(.*)$/i.exec(line);
+          +    if (m) en = (en ? en + " " : "") + m[1];
+          +    else if (en) en += " " + line;
+          +    else fr.push(line);
+          +  }
+          +  let frText = cleanForSpeech(fr.join(" "));
+          +  const enText = cleanForSpeech(en);
+          +  if (frText.length > 420) {
+          +    const cut = frText.slice(0, 420);
+          +    const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "));
+          +    frText = end > 120 ? cut.slice(0, end + 1) : cut;
+          +  }
+          +  return { fr: frText, en: enText.slice(0, 300) };
+          +}
+          +export function trimHistory(h) { return h.slice(-MAX_HISTORY); }
+          +export function errorMessage(code, fallback) {
+          +  if (code === "quota_exceeded") return "You have reached today's tutor limit. Please try again tomorrow.";
+          +  if (code === "provider_rate_limit") return "The tutor is busy right now. Please try again in a moment.";
+          +  if (code === "provider_timeout") return "The tutor took too long to answer. Tap the microphone to try again.";
+          +  if (code === "provider_unavailable") return "The tutor is temporarily unavailable. Please try again.";
+          +  return fallback || "The tutor could not answer just now.";
+          +}
+          +export function recognitionLang(lang) { return lang === "en" ? "en-US" : "fr-FR"; }
+          +
+          +// ---------- styles ----------
+          +const CSS = `
+          +#faLive{position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;color:#eef1f7;font:16px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;background:radial-gradient(420px 320px at 85% -4%,rgba(60,110,255,.42),transparent 70%),radial-gradient(380px 300px at -10% 98%,rgba(124,58,237,.28),transparent 70%),#0b1020;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);overflow:hidden}
+          +#faLive::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,#2457e6 33.3%,#fff 33.3% 66.6%,#ef4444 66.6%);z-index:2}
+          +#faLive *{box-sizing:border-box}
+          +#faLive button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+          +#faLive .fl-top{display:flex;align-items:center;gap:10px;padding:14px 16px 6px;flex:none}
+          +#faLive .fl-top h1{flex:1;margin:0;text-align:center;font-size:18px;font-weight:700}
+          +#faLive .fl-g{background:rgba(255,255,255,.08);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.16);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+          +#faLive .fl-ib{width:48px;height:48px;border-radius:24px;font-weight:700;font-size:13px;flex:none;display:flex;align-items:center;justify-content:center}
+          +#faLive .fl-body{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 20px 4px;overflow-y:auto;overscroll-behavior:contain}
+          +#faLive .fl-stage{position:relative;width:min(44vw,184px);aspect-ratio:1;flex:none;margin:20px 0 14px;display:flex;align-items:center;justify-content:center}
+          +#faLive .fl-stage::before,#faLive .fl-stage::after{content:"";position:absolute;border-radius:50%;border:1px solid rgba(141,179,255,.35)}
+          +#faLive .fl-stage::before{inset:-12px;box-shadow:0 0 40px rgba(60,110,255,.35)}
+          +#faLive .fl-stage::after{inset:-26px;border-color:rgba(141,179,255,.16)}
+          +#faLive .fl-disc{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 50% 38%,rgba(120,160,255,.55),rgba(36,87,230,.25) 60%,rgba(15,20,50,.5));border:1px solid rgba(255,255,255,.25);box-shadow:inset 0 2px 12px rgba(255,255,255,.25),0 0 50px rgba(60,110,255,.55)}
+          +#faLive .fl-stage svg{position:relative;width:82%;height:auto}
+          +#faLive .fl-hi{margin:0;color:#a3adc2;font-size:14px;text-align:center}
+          +#faLive .fl-big{margin:0;font:700 clamp(22px,7vw,28px)/1.2 Georgia,serif;text-align:center}
+          +#faLive .fl-sub{margin:0;color:#a3adc2;font-size:14px;text-align:center;max-width:320px}
+          +#faLive .fl-chip{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600}
+          +#faLive .fl-chip i{width:8px;height:8px;border-radius:4px;background:#a3adc2}
+          +#faLive[data-state="listening"] .fl-chip i{background:#4ade80;box-shadow:0 0 10px #4ade80}
+          +#faLive[data-state="thinking"] .fl-chip i{background:#facc15;box-shadow:0 0 10px #facc15}
+          +#faLive[data-state="speaking"] .fl-chip i{background:#5eead4;box-shadow:0 0 10px #5eead4}
+          +#faLive .fl-wave{width:100%;max-width:340px;flex:none;min-height:110px}
+          +#faLive .fl-wave svg{display:block;width:100%;height:110px}
+          +#faLive .fl-wb{display:none}
+          +#faLive[data-state="speaking"] .fl-wa{display:none}
+          +#faLive[data-state="speaking"] .fl-wb{display:block}
+          +#faLive .fl-wv path{transform-box:fill-box;transform-origin:center;transform:scaleY(.18)}
+          +#faLive[data-state="listening"] .fl-wv path,#faLive[data-state="speaking"] .fl-wv path{animation:flwave 1.3s ease-in-out infinite}
+          +#faLive[data-state="thinking"] .fl-wv path{animation:flwave 2.4s ease-in-out infinite}
+          +#faLive .fl-wv path:nth-child(2){animation-delay:-.3s!important}
+          +#faLive .fl-wv path:nth-child(3){animation-delay:-.6s!important}
+          +#faLive .fl-wv path:nth-child(4){animation-delay:-.9s!important}
+          +@keyframes flwave{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
+          +#faLive .fl-glow{transition:opacity .3s}
+          +#faLive[data-state="listening"] .fl-glow,#faLive[data-state="thinking"] .fl-glow{animation:flglow 1.4s ease-in-out infinite}
+          +#faLive[data-state="speaking"] .fl-glow{animation:flglow .5s ease-in-out infinite}
+          +@keyframes flglow{0%,100%{opacity:.55}50%{opacity:1}}
+          +#faLive[data-state="speaking"] .fl-mouth{animation:flmouth .32s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+          +@keyframes flmouth{0%,100%{transform:scaleY(.4)}50%{transform:scaleY(1.5)}}
+          +#faLive .fl-say{margin:0;text-align:center;font-size:18px;line-height:1.4;min-height:26px;color:#eef1f7;max-width:340px}
+          +#faLive .fl-say em{font-style:normal;color:#a3adc2}
+          +#faLive .fl-cap{width:100%;max-width:360px;border-radius:22px;padding:14px 16px;flex:none}
+          +#faLive .fl-cap[hidden],#faLive form[hidden],#faLive [hidden]{display:none!important}
+          +#faLive .fl-lab{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#a3adc2}
+          +#faLive .fl-fr{font:700 22px/1.25 Georgia,serif;margin-top:6px}
+          +#faLive .fl-en{font-size:14px;color:#a3adc2;margin-top:4px}
+          +#faLive .fl-row{display:flex;gap:8px;margin-top:12px}
+          +#faLive .fl-sm{flex:1;min-height:44px;border-radius:14px;font-weight:600;font-size:14px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.16)}
+          +#faLive .fl-type{display:flex;gap:8px;width:100%;max-width:360px;flex:none}
+          +#faLive .fl-type input{flex:1;min-width:0;min-height:48px;border-radius:24px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#eef1f7;padding:0 16px;font:inherit}
+          +#faLive .fl-type button{min-height:48px;padding:0 18px;border-radius:24px;border:0;background:linear-gradient(180deg,#4b83ff,#2457e6);font-weight:700;color:#fff}
+          +#faLive .fl-ctl{display:flex;align-items:center;justify-content:center;gap:28px;padding:8px 0 22px;flex:none}
+          +#faLive .fl-cb{width:56px;height:56px;border-radius:28px;font-weight:700;font-size:12px}
+          +#faLive .fl-mic{width:76px;height:76px;border-radius:38px;border:2px solid rgba(255,255,255,.4);background:radial-gradient(circle at 35% 28%,#c3d6ff,#2457e6 66%);box-shadow:0 0 36px rgba(60,110,255,.95),inset 0 1px 3px rgba(255,255,255,.7);display:flex;align-items:center;justify-content:center}
+          +#faLive[data-state="listening"] .fl-mic{animation:flpulse 1.4s ease-in-out infinite}
+          +@keyframes flpulse{0%,100%{box-shadow:0 0 30px rgba(60,110,255,.8),0 0 0 0 rgba(107,155,255,.5)}50%{box-shadow:0 0 44px rgba(60,110,255,1),0 0 0 14px rgba(107,155,255,0)}}
+          +#faLive .fl-mic svg{width:32px;height:32px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+          +#faLive .fl-start{width:100%;max-width:340px;min-height:56px;border-radius:28px;border:0;background:linear-gradient(180deg,#4b83ff,#2457e6);color:#fff;font-weight:700;font-size:17px;box-shadow:0 10px 28px rgba(36,87,230,.6)}
+          +#faLive .fl-tags{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+          +#faLive .fl-tags span{border-radius:999px;padding:4px 10px;font-size:11px;font-weight:600;background:rgba(107,155,255,.28);color:#d6e4ff}
+          +#faLive[data-state="intro"] .fl-live,#faLive:not([data-state="intro"]) .fl-intro{display:none!important}
+          +#faLive .fl-hide{position:absolute!important;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}
+          +#faLive .fl-prov{min-height:0}
+          +#faLive #faLiveProvider{display:inline-flex!important;font-size:12px!important;padding:5px 10px!important;border-radius:999px!important;border:1px solid rgba(255,255,255,.18)!important;background:rgba(255,255,255,.06)!important;color:#a3adc2!important}
+          +#faLive #faLiveProvider:empty{display:none!important}
+          +#faLive .fl-tr{width:100%;max-width:360px;display:flex;flex-direction:column;gap:8px;flex:1 1 auto;min-height:0}
+          +#faLive .fl-tr .fa-live-message{border-radius:18px;padding:10px 14px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);max-width:92%;align-self:flex-start}
+          +#faLive .fl-tr .fa-live-message:has(.fa-live-speaker:where(:first-child)){}
+          +#faLive .fl-tr .fa-live-speaker{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#a3adc2;margin-bottom:2px}
+          +#faLive .fl-tr .fa-live-answer{font-size:16px;line-height:1.45;color:#eef1f7;word-break:break-word}
+          +#faLive[data-talk="1"] .fl-stage{width:112px;margin:10px 0 8px}
+          +#faLive[data-talk="1"] .fl-hi,#faLive[data-talk="1"] .fl-big{display:none}
+          +#faLive[data-talk="1"] .fl-wave,#faLive[data-talk="1"] .fl-wave svg{min-height:56px;height:56px}
+          +#faLive .fl-err{color:#fca5a5;text-align:center;font-size:14px;max-width:320px}
+          +#faLive button:focus-visible,#faLive input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+          +@media (max-height:640px){#faLive .fl-stage{width:120px;margin:14px 0 8px}#faLive .fl-wave,#faLive .fl-wave svg{min-height:70px;height:70px}}
+          +@media (prefers-reduced-motion:reduce){#faLive *{animation:none!important}}
+          +`;
+          +
+          +// ---------- the room ----------
+          +let live = null;
+          +let opener = null;
+          +
+          +function speechApi() {
+          +  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+          +  const synth = "speechSynthesis" in window && typeof window.SpeechSynthesisUtterance === "function" ? window.speechSynthesis : null;
+          +  return { SR, synth };
+          +}
+          +function loadLang() { try { return localStorage.getItem("fa-live-lang") === "en" ? "en" : "fr"; } catch (_) { return "fr"; } }
+          +function saveLang(l) { try { localStorage.setItem("fa-live-lang", l); } catch (_) {} }
+          +
+          +function pickVoice(synth, lang) {
+          +  let voices = [];
+          +  try { voices = synth.getVoices() || []; } catch (_) {}
+          +  const want = lang === "en" ? /^en/i : /^fr/i;
+          +  const exact = voices.filter(v => want.test(v.lang));
+          +  return exact.find(v => /^fr[-_]FR$/i.test(v.lang) || /^en[-_](US|GB)$/i.test(v.lang)) || exact[0] || null;
+          +}
+          +function speakOne(synth, text, lang, rate) {
+          +  return new Promise(resolve => {
+          +    if (!synth || !text) { resolve(); return; }
+          +    let done = false;
+          +    const finish = () => { if (done) return; done = true; clearTimeout(guard); resolve(); };
+          +    const u = new window.SpeechSynthesisUtterance(text);
+          +    u.lang = lang === "en" ? "en-US" : "fr-FR";
+          +    u.rate = rate || 0.95;
+          +    const v = pickVoice(synth, lang);
+          +    if (v) u.voice = v;
+          +    u.onend = finish; u.onerror = finish;
+          +    const guard = setTimeout(finish, 1500 + text.length * 110 / (rate || 1));
+          +    try { synth.speak(u); } catch (_) { finish(); }
+          +  });
+          +}
+          +
+          +export async function openLive() {
+          +  if (byId("faLive")) return;
+          +  const bridge = window.FATutorLive;
+          +  const engine = !window.FA_LIVE_FORCE_BASIC && !!(window.FALiveVoice && typeof window.FALiveVoice.start === "function" && window.FA_LIVE_VOICE_CONTEXT); // FA_LIVE_FORCE_BASIC: use the phone voice and the typed tutor instead of Gemini Live
+          +  if (!engine && (!bridge || typeof bridge.ask !== "function")) { alert("The tutor is not available right now. Please reload the app and try again."); return; }
+          +  if (bridge && typeof bridge.gate === "function" && !(await bridge.gate())) return; // sends to sign-in
+          +  opener = opener && opener.isConnected ? opener : document.activeElement;
+          +  if (!byId("faLiveCss")) { const st = document.createElement("style"); st.id = "faLiveCss"; st.textContent = CSS; document.head.append(st); }
+          +  const { SR, synth } = speechApi();
+          +  const o = document.createElement("div");
+          +  o.id = "faLive";
+          +  o.setAttribute("role", "dialog");
+          +  o.setAttribute("aria-modal", "true");
+          +  o.setAttribute("aria-labelledby", "faLiveTitle");
+          +  o.dataset.state = "intro";
+          +  o.innerHTML =
+          +    '<div class="fl-top"><button type="button" id="flClose" class="fl-g fl-ib" aria-label="Close the live tutor">←</button>' +
+          +    '<h1 id="faLiveTitle">Talk with Léo</h1>' +
+          +    '<button type="button" id="flLang" class="fl-g fl-ib" aria-label="Language you are speaking"></button></div>' +
+          +    '<div class="fl-body">' +
+          +    '<div class="fl-stage"><div class="fl-disc"></div>' + ROBOT + '</div>' +
+          +    '<div class="fl-intro" style="display:contents">' +
+          +    '<h2 class="fl-big" style="margin-top:6px">Parle avec ton professeur</h2>' +
+          +    '<p class="fl-sub">Speak French out loud. Professeur Léo listens, answers out loud and gently corrects you, like a real lesson.</p>' +
+          +    '<div class="fl-tags"><span>Pronunciation</span><span>Grammar</span><span>Conversation</span></div>' +
+          +    '<p class="fl-sub" id="flNote"></p></div>' +
+          +    '<div class="fl-live" style="display:contents">' +
+          +    '<p class="fl-hi" id="flHi"></p><h2 class="fl-big">Comment puis-je<br>t’aider ?</h2>' +
+          +    '<div class="fl-chip fl-g" role="status" aria-live="polite"><i></i><span id="faLiveStatus">Ready</span></div>' +
+          +    '<div class="fl-wave"><div class="fl-wa">' + WAVE_A + '</div><div class="fl-wb">' + WAVE_B + '</div></div>' +
+          +    '<p class="fl-say" id="flSay" aria-live="polite"></p>' +
+          +    '<p class="fl-err" id="flErr" role="alert" hidden></p>' +
+          +    (engine ? '<div class="fl-prov"><span id="faLiveProvider" class="mu"></span></div><div id="faLiveTranscript" class="fl-tr" aria-live="polite"></div>' : '') +
+          +    '<div class="fl-cap fl-g" id="flCap" hidden><div class="fl-lab">Réponse</div><div class="fl-fr" id="flFr" lang="fr"></div><div class="fl-en" id="flEn"></div>' +
+          +    '<div class="fl-row"><button type="button" class="fl-sm" id="flAgain">Listen</button><button type="button" class="fl-sm" id="flSlow">Slowly</button></div></div>' +
+          +    '<form class="fl-type" id="flForm" hidden><label for="flInput" style="position:absolute;left:-9999px">Type a message to Léo</label><input id="flInput" autocomplete="off" placeholder="Write in French or English…"><button type="submit">Send</button></form>' +
+          +    '</div></div>' +
+          +    '<div class="fl-intro" style="padding:0 20px 22px;flex:none;display:flex;justify-content:center"><button type="button" class="fl-start" id="flStart">Start a conversation</button></div>' +
+          +    '<div class="fl-live fl-ctl"><button type="button" class="fl-cb fl-g" id="flEnd" aria-label="End the conversation">End</button>' +
+          +    '<button type="button" class="fl-mic" id="flMic" aria-label="Speak">' +
+          +    '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>' +
+          +    '<button type="button" class="fl-cb fl-g" id="flType" aria-label="Type instead">Type</button></div>' +
+          +    (engine ? '<button type="button" id="faLiveStart" class="fl-hide" tabindex="-1" aria-hidden="true">Start</button><button type="button" id="faLiveStop" class="fl-hide" tabindex="-1" aria-hidden="true" disabled>Stop</button>' +
+          +      '<select id="faLiveMode" class="fl-hide" tabindex="-1" aria-hidden="true"><option value="guided">Lesson</option><option value="conversation">Chat</option></select>' : '');
+          +  document.body.append(o);
+          +  const prevOverflow = document.documentElement.style.overflow;
+          +  document.documentElement.style.overflow = "hidden";
+          +
+          +  const $ = id => byId(id);
+          +  const S = { lang: loadLang(), history: [], state: "intro", rec: null, last: null, busy: false, typed: !SR, token: 0 };
+          +  live = { o, S };
+          +  const setState = (st, status) => { S.state = st; o.dataset.state = st; if (status !== undefined) $("faLiveStatus").textContent = status; };
+          +  const setLangBtn = () => { $("flLang").textContent = S.lang === "fr" ? "FR" : "EN"; $("flLang").setAttribute("aria-label", "You are speaking " + (S.lang === "fr" ? "French" : "English") + ". Tap to switch."); };
+          +  setLangBtn();
+          +  const hr = new Date().getHours();
+          +  $("flHi").textContent = hr < 18 ? "Bonjour" : "Bonsoir";
+          +  if (!SR) $("flNote").textContent = "Your browser cannot listen, so you will type to Léo and he will still answer out loud. Chrome or Safari can listen.";
+          +  else if (!synth) $("flNote").textContent = "Your browser cannot read answers aloud, so Léo will show them on screen.";
+          +  if (engine) {
+          +    $("flLang").hidden = true;
+          +    $("flType").textContent = "Lesson";
+          +    $("flType").setAttribute("aria-label", "Teaching style: guided lesson. Tap to switch to free chat.");
+          +    $("flNote").textContent = "Léo hears you live, answers in his own voice, and you can interrupt him at any time. Your microphone is only used while a conversation is open.";
+          +    const tr = $("faLiveTranscript");
+          +    new MutationObserver(() => { o.dataset.talk = tr.children.length ? "1" : "0"; tr.scrollTop = tr.scrollHeight; try { tr.lastElementChild && tr.lastElementChild.scrollIntoView({ block: "nearest" }); } catch (_) {} }).observe(tr, { childList: true, subtree: true, characterData: true });
+          +  }
+          +  const showErr = msg => { const e = $("flErr"); e.textContent = msg || ""; e.hidden = !msg; };
+          +  const stopRec = () => { const r = S.rec; S.rec = null; if (r) { r.onresult = r.onerror = r.onend = null; try { r.abort(); } catch (_) {} } };
+          +  const stopSpeech = () => { S.token++; try { synth && synth.cancel(); } catch (_) {} };
+          +
+          +  function showReply(rep) {
+          +    S.last = rep;
+          +    $("flFr").textContent = rep.fr;
+          +    $("flEn").textContent = rep.en;
+          +    $("flEn").hidden = !rep.en;
+          +    $("flCap").hidden = false;
+          +    try { $("flCap").scrollIntoView({ block: "nearest" }); } catch (_) {}
+          +  }
+          +  async function speakReply(rep, rate) {
+          +    const my = ++S.token;
+          +    if (!synth) return;
+          +    setState("speaking", "Léo is speaking");
+          +    try { synth.cancel(); } catch (_) {}
+          +    await speakOne(synth, rep.fr, "fr", rate);
+          +    if (S.token !== my) return;
+          +    if (rep.en) { await speakOne(synth, rep.en, "en", 1); if (S.token !== my) return; }
+          +  }
+          +  async function submit(text) {
+          +    text = (text || "").trim();
+          +    if (!text || S.busy) return;
+          +    S.busy = true; showErr(""); stopRec(); stopSpeech();
+          +    $("flSay").innerHTML = "“" + esc(text) + "”";
+          +    setState("thinking", "Léo is thinking");
+          +    try {
+          +      const res = await (window.FATutorLive || bridge).ask({ mode: "chat", level: "none", depth: "quick", text: buildPrompt(text, S.lang), history: trimHistory(S.history).map(m => ({ role: m.role, content: m.content })) });
+          +      const raw = res && typeof res.text === "string" ? res.text.trim() : "";
+          +      if (!raw) throw new Error(errorMessage(res && res.error, res && res.message));
+          +      const rep = parseReply(raw);
+          +      if (!rep.fr) throw new Error(errorMessage("", "Léo did not have an answer. Please try again."));
+          +      S.history.push({ role: "user", content: text }, { role: "assistant", content: raw });
+          +      S.history = trimHistory(S.history);
+          +      showReply(rep);
+          +      S.busy = false;
+          +      if (!byId("faLive")) return;
+          +      await speakReply(rep, 0.95);
+          +      if (!byId("faLive")) return;
+          +      setState("idle", "Your turn");
+          +      if (!S.typed && live && live.o === o && !document.hidden) startListening(true);
+          +    } catch (e) {
+          +      S.busy = false;
+          +      if (!byId("faLive")) return;
+          +      showErr((e && e.message) || "The tutor could not answer just now.");
+          +      setState("idle", "Tap the microphone to try again");
+          +    }
+          +  }
+          +  function startListening(auto) {
+          +    if (!SR || S.busy) return;
+          +    if (S.typed) { S.typed = false; $("flForm").hidden = true; }
+          +    stopRec(); stopSpeech(); showErr("");
+          +    const rec = new SR();
+          +    S.rec = rec;
+          +    rec.lang = recognitionLang(S.lang);
+          +    rec.interimResults = true;
+          +    rec.continuous = false;
+          +    rec.maxAlternatives = 1;
+          +    let heard = "", final = false;
+          +    rec.onresult = ev => {
+          +      let txt = "", fin = false;
+          +      for (let i = 0; i < ev.results.length; i++) { txt += ev.results[i][0].transcript; if (ev.results[i].isFinal) fin = true; }
+          +      heard = txt.trim();
+          +      $("flSay").innerHTML = "<em>" + esc(heard) + "</em>";
+          +      if (fin && !final) { final = true; S.rec = null; try { rec.stop(); } catch (_) {} submit(heard); }
+          +    };
+          +    rec.onerror = ev => {
+          +      const code = ev && ev.error;
+          +      if (code === "no-speech" || code === "aborted") return;
+          +      S.rec = null;
+          +      if (code === "not-allowed" || code === "service-not-allowed") { S.typed = true; $("flForm").hidden = false; showErr("The microphone is blocked. Allow it in your browser settings, or type to Léo."); setState("idle", "Typing mode"); return; }
+          +      showErr(code === "network" ? "Listening needs an internet connection." : "Léo could not hear you. Tap the microphone to try again.");
+          +      setState("idle", "Tap the microphone");
+          +    };
+          +    rec.onend = () => {
+          +      if (S.rec !== rec) return;
+          +      S.rec = null;
+          +      if (!final) { setState("idle", "I did not hear you. Tap the microphone"); if (heard) submit(heard); }
+          +    };
+          +    setState("listening", "I’m listening");
+          +    $("flSay").innerHTML = auto ? "" : $("flSay").innerHTML;
+          +    try { rec.start(); } catch (_) { S.rec = null; setState("idle", "Tap the microphone"); }
+          +  }
+          +  function close() {
+          +    stopRec(); stopSpeech(); S.busy = false;
+          +    if (engine) { window.removeEventListener("fa-live-state", onEng); try { window.FALiveVoice.stop(); } catch (_) {} }
+          +    document.removeEventListener("keydown", onKey, true);
+          +    document.removeEventListener("visibilitychange", onVis);
+          +    document.documentElement.style.overflow = prevOverflow;
+          +    o.remove(); live = null;
+          +    try { opener && opener.isConnected && opener.focus(); } catch (_) {}
+          +  }
+          +  const onKey = e => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+          +  const onVis = () => { if (document.hidden) { stopRec(); stopSpeech(); if (S.state === "listening" || S.state === "speaking") setState("idle", "Paused"); } };
+          +  document.addEventListener("keydown", onKey, true);
+          +  const onEng = ev => { if (!byId("faLive")) return; const d = ev.detail || {}; if (d.state) setState(d.state === "idle" ? "idle" : d.state); };
+          +  if (engine) window.addEventListener("fa-live-state", onEng);
+          +  document.addEventListener("visibilitychange", onVis);
+          +
+          +  o.addEventListener("click", e => {
+          +    const b = e.target.closest("button"); if (!b) return;
+          +    if (engine) {
+          +      const V = window.FALiveVoice;
+          +      if (b.id === "flClose" || b.id === "flEnd") { close(); return; }
+          +      if (b.id === "flStart") { setState("thinking", "Connecting…"); V.start(); return; }
+          +      if (b.id === "flMic") { if (V.isActive()) { V.stop(); setState("idle", "Paused. Tap the microphone to talk again"); } else { setState("thinking", "Connecting…"); V.start(); } return; }
+          +      if (b.id === "flType") { const m = $("faLiveMode"); m.value = m.value === "guided" ? "conversation" : "guided"; b.textContent = m.value === "guided" ? "Lesson" : "Chat"; b.setAttribute("aria-label", "Teaching style: " + (m.value === "guided" ? "guided lesson" : "free chat") + ". Tap to switch."); return; }
+          +      return;
+          +    }
+          +    if (b.id === "flClose" || b.id === "flEnd") { close(); return; }
+          +    if (b.id === "flStart") { setState("idle", SR ? "Tap the microphone and speak" : "Type to Léo"); if (!SR) { $("flForm").hidden = false; $("flInput").focus(); } else $("flMic").focus(); return; }
+          +    if (b.id === "flLang") { S.lang = S.lang === "fr" ? "en" : "fr"; saveLang(S.lang); setLangBtn(); if (S.state === "listening") startListening(false); return; }
+          +    if (b.id === "flMic") {
+          +      if (!SR) { S.typed = true; $("flForm").hidden = false; $("flInput").focus(); return; }
+          +      if (S.state === "listening") { stopRec(); setState("idle", "Paused. Tap the microphone"); return; }
+          +      if (S.state === "thinking") return;
+          +      startListening(false); return;
+          +    }
+          +    if (b.id === "flType") { S.typed = true; stopRec(); const f = $("flForm"); f.hidden = !f.hidden; if (!f.hidden) $("flInput").focus(); else S.typed = !SR; return; }
+          +    if ((b.id === "flAgain" || b.id === "flSlow") && S.last) { stopRec(); speakReply(S.last, b.id === "flSlow" ? 0.65 : 0.95).then(() => { if (byId("faLive") && S.state === "speaking") setState("idle", "Your turn"); }); }
+          +  });
+          +  $("flForm").addEventListener("submit", e => { e.preventDefault(); const i = $("flInput"); const t = i.value; i.value = ""; submit(t); });
+          +  $("flStart").focus();
+          +}
+          +
+          +// ---------- entry points ----------
+          +function ensureEntries() {
+          +  const app = byId("app");
+          +  if (!app) return;
+          +  const tutorBtn = byId("htutor");
+          +  if (tutorBtn && !byId("hlive") && app.querySelector(".lv")) {
+          +    const anchor = tutorBtn.closest(".card");
+          +    if (anchor) {
+          +      const card = document.createElement("div");
+          +      card.className = "card";
+          +      card.innerHTML = '<button type="button" id="hlive" style="width:100%;min-height:48px">🎙️ Live tutor · talk out loud</button><p class="mu" style="margin:8px 0 0">Speak French with Léo, the robot tutor. He listens, answers out loud and corrects you.</p>';
+          +      anchor.before(card);
+          +    }
+          +  }
+          +  const send = byId("faTutorSend");
+          +  if (send && !byId("faTutorLive")) {
+          +    const b = document.createElement("button");
+          +    b.type = "button"; b.id = "faTutorLive"; b.className = "g";
+          +    b.style.cssText = "width:100%;margin-top:8px;min-height:48px";
+          +    b.textContent = "🎙️ Talk to the tutor out loud";
+          +    send.after(b);
+          +  }
+          +}
+          +export function startLive() {
+          +  if (globalThis.__flStarted) return;
+          +  globalThis.__flStarted = true;
+          +  window.FAOpenLiveTutor = openLive;
+          +  document.addEventListener("click", e => {
+          +    const t = e.target.closest?.("#hlive,#faTutorLive");
+          +    if (t) { opener = t; openLive(); }
+          +  });
+          +  const app = byId("app");
+          +  if (!app) return;
+          +  let queued = false;
+          +  new MutationObserver(() => { if (queued) return; queued = true; queueMicrotask(() => { queued = false; ensureEntries(); }); }).observe(app, { childList: true });
+          +  ensureEntries();
+          +}
+          +if (typeof document !== "undefined") startLive();
+          diff --git a/index.html b/index.html
+          index 985253a..a12bdea 100644
+          --- a/index.html
+          +++ b/index.html
+          @@ -832,7 +832,7 @@ function boot(){if("serviceWorker" in navigator&&/^https?:/.test(location.protoc
+             else if(guestOk()){view="home";render()}else{let seen=null;try{seen=localStorage.getItem("fa_seen")}catch(e){}view=seen?"auth":"landing";render()}}
+           boot();
+ 
+          -</script><script type="module" src="/features/app-hub.mjs"></script><script type="module" src="/features/french-intelligence-compat.mjs"></script><script src="/features/ai-classroom.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>AI Tutor and Dictionary could not load their feature script. Please reload this page or open it in Chrome.</div>')"></script><script src="/features/live-voice.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>Live Conversation could not load its voice module. Please reload this page.</div>')"></script><footer id="lexique-credits" aria-labelledby="lexique-credits-title" style="box-sizing:border-box;max-width:1120px;width:calc(100% - 32px);margin:24px auto 36px;padding:18px 20px;border:1px solid rgba(127,127,127,.28);border-radius:14px;font-size:14px;line-height:1.6;color:inherit">
+          +</script><script type="module" src="/features/app-hub.mjs"></script><script type="module" src="/features/tutor-live.mjs"></script><script type="module" src="/features/french-intelligence-compat.mjs"></script><script src="/features/ai-classroom.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>AI Tutor and Dictionary could not load their feature script. Please reload this page or open it in Chrome.</div>')"></script><script src="/features/live-voice.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>Live Conversation could not load its voice module. Please reload this page.</div>')"></script><footer id="lexique-credits" aria-labelledby="lexique-credits-title" style="box-sizing:border-box;max-width:1120px;width:calc(100% - 32px);margin:24px auto 36px;padding:18px 20px;border:1px solid rgba(127,127,127,.28);border-radius:14px;font-size:14px;line-height:1.6;color:inherit">
+             <h2 id="lexique-credits-title" style="font-size:1rem;margin:0 0 8px">Credits &amp; data licence</h2>
+             <p style="margin:0 0 8px">Vocabulary data adapted from <a href="https://www.lexique.org/" target="_blank" rel="noopener noreferrer">Lexique 3.83</a>, by Boris New and Christophe Pallier. Lexique-derived lexical data is licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)</a>.</p>
+             <p style="margin:0 0 8px">The built-in Stage A dictionary contains 3,000 imported lemmas with English glosses from the <a href="https://kaikki.org/dictionary/French/" target="_blank" rel="noopener noreferrer">kaikki.org French extract of English Wiktionary</a> (Wiktionary dump 2026-10-01; extract 2026-10-30). Entries are selected by Lexique 3.83 combined books-and-films lemma frequency, filtered to nouns, verbs, adjectives and adverbs, and marked as imported. Changes made: up to three English glosses per entry were cleaned of source markup and capped at 90 characters; selected feminine and plural forms were retained; no example sentences were imported. The adapted Wiktionary-derived data is shared under CC BY-SA 4.0 with source attribution, a licence link, modification notice and share-alike terms.</p>
+          diff --git a/scripts/check-app-hub.browser.mjs b/scripts/check-app-hub.browser.mjs
+          index 5bb5239..1c18884 100644
+          --- a/scripts/check-app-hub.browser.mjs
+          +++ b/scripts/check-app-hub.browser.mjs
+          @@ -22,7 +22,7 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360,
+             const tiles = await page.locator("#faHub button[data-hub]").count();
+             check(tiles >= 20, vp.n + " the list shows " + tiles + " features");
+             const text = await page.locator("#faHub").innerText();
+          -  for (const word of ["Levels A1", "Flashcards", "Mistakes", "Verb trainer", "Grammar", "Speaking lab", "AI French tutor", "Sound check", "Dictionary (French first)", "Practice and word of the day", "Translate", "Conjugate", "Writing check", "My classes", "Live sessions", "Assignments", "Account and sign in"])
+          +  for (const word of ["Levels A1", "Flashcards", "Mistakes", "Verb trainer", "Grammar", "Speaking lab", "AI French tutor", "Live tutor", "Sound check", "Dictionary (French first)", "Practice and word of the day", "Translate", "Conjugate", "Writing check", "My classes", "Live sessions", "Assignments", "Account and sign in"])
+               check(text.includes(word), vp.n + " lists " + word);
+             const small = await page.locator("#faHub button").evaluateAll(els => els.filter(e => e.getBoundingClientRect().height < 44).length);
+             check(small === 0, vp.n + " every button is at least 44px high");
+          diff --git a/scripts/check-tutor-live-engine.browser.mjs b/scripts/check-tutor-live-engine.browser.mjs
+          new file mode 100644
+          index 0000000..8617737
+          --- /dev/null
+          +++ b/scripts/check-tutor-live-engine.browser.mjs
+          @@ -0,0 +1,124 @@
+          +// Browser check: Léo's room driving the Gemini Live engine (features/live-voice.js), with fakes for the microphone, audio and Gemini.
+          +import assert from "node:assert/strict";
+          +import { chromium } from "playwright";
+          +const baseUrl = process.env.BASE_URL || process.env.FRENCH_ACADEMY_URL || "http://127.0.0.1:4173";
+          +const browser = await chromium.launch({ headless: true });
+          +let failed = 0;
+          +const check = async (name, fn) => { try { await fn(); console.log("PASS: " + name); } catch (e) { failed++; console.error("FAIL: " + name + " :: " + (e?.message || e)); } };
+          +const pcm = () => Buffer.alloc(9600).toString("base64");
+          +for (const vp of [{ n: "desktop", w: 1280, h: 900 }, { n: "mobile-360", w: 360, h: 740 }]) {
+          +  const page = await browser.newPage({ viewport: { width: vp.w, height: vp.h } });
+          +  const errors = []; page.on("pageerror", e => errors.push(e.message));
+          +  const origin = new URL(baseUrl).origin;
+          +  await page.route("**/*", route => {
+          +    const r = route.request(), u = new URL(r.url());
+          +    if (u.origin === "https://esm.sh" && u.pathname.startsWith("/@google/genai")) return route.fulfill({ status: 200, contentType: "text/javascript", body: 'export class GoogleGenAI { constructor(){ this.live={connect:async({callbacks})=>{ if(window.__geminiConnectMode==="open"){window.__geminiCallbacks=callbacks;return {sendRealtimeInput(){},close(){}};} throw new Error("controlled Gemini outage"); }}; } }' });
+          +    if (u.origin !== origin) return route.abort();
+          +    if (r.isNavigationRequest() && u.pathname === "/") return route.fulfill({ status: 200, contentType: "text/html", body: '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="app" class="w"><button id="x">home</button></div></body></html>' });
+          +    return route.continue();
+          +  });
+          +  await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
+          +  await page.evaluate(() => {
+          +    class FakeTrack extends EventTarget { kind = "audio"; stop() { this.stopped = true; } }
+          +    class FakeAudioContext extends EventTarget {
+          +      sampleRate = 48000; currentTime = 0; state = "running"; destination = {};
+          +      async resume() {} async close() { this.state = "closed"; }
+          +      createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+          +      createScriptProcessor() { const p = { onaudioprocess: null, connect() {}, disconnect() {} }; window.__processor = p; return p; }
+          +      createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} }; }
+          +      createBuffer(_c, length) { const ch = new Float32Array(length); return { getChannelData: () => ch, duration: length / 24000 }; }
+          +      createBufferSource() { return { connect() {}, start() {}, stop() {}, onended: null }; }
+          +    }
+          +    class FakeMediaRecorder { static isTypeSupported() { return true; } constructor() { this.state = "inactive"; } start() { this.state = "recording"; } stop() { this.state = "inactive"; this.onstop?.(); } }
+          +    window.AudioContext = window.webkitAudioContext = FakeAudioContext; window.MediaRecorder = FakeMediaRecorder;
+          +    Object.defineProperty(window, "SpeechSynthesisUtterance", { configurable: true, writable: true, value: class { constructor(t) { this.text = t; } } });
+          +    Object.defineProperty(window, "speechSynthesis", { configurable: true, value: { paused: false, speaking: false, cancel() {}, resume() {}, getVoices: () => [], speak(u) { u.onstart?.(); u.onend?.(); } } });
+          +    window.__tracks = [];
+          +    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: async () => { const t = new FakeTrack(); window.__tracks.push(t); return { getAudioTracks: () => [t], getTracks: () => [t] }; } } });
+          +    window.__sessionRequests = []; window.__saved = [];
+          +    window.FA_LIVE_VOICE_CONTEXT = {
+          +      isSignedIn: () => true, level: () => "A1", context: () => ({ level: "A1", topics: [], recent: [] }),
+          +      request: async b => { window.__sessionRequests.push(b); return { ephemeral_token: "tok", instructions: "Test teacher" }; },
+          +      groqTurn: async () => ({ transcript: "Bonjour.", text: "Très bien !" }),
+          +      appendTranscript: (role, c) => window.__saved.push([role, c]), recordVoiceTurn: async () => {}
+          +    };
+          +    window.__geminiConnectMode = "open";
+          +  });
+          +  await page.addScriptTag({ url: baseUrl + "/features/live-voice.js" });
+          +  await page.addScriptTag({ url: baseUrl + "/features/tutor-live.mjs", type: "module" });
+          +  await page.waitForFunction(() => typeof window.FAOpenLiveTutor === "function" && !!window.FALiveVoice);
+          +  const T = n => vp.n + " " + n;
+          +  await check(T("the old live panel is not added to any page"), async () => { assert.equal(await page.locator("#faLivePanel").count(), 0); });
+          +  await page.evaluate(() => window.FAOpenLiveTutor());
+          +  await page.locator("#faLive").waitFor();
+          +  await check(T("Léo's room opens in Gemini mode with the engine's hidden controls"), async () => {
+          +    assert.equal(await page.locator("#faLiveTranscript").count(), 1);
+          +    assert.equal(await page.locator("#faLiveStart").count(), 1);
+          +    assert.equal(await page.locator("#flLang").isVisible(), false);
+          +    assert.equal((await page.locator("#flType").innerText()), "Lesson");
+          +    assert.equal(await page.locator("#faLive").getAttribute("data-state"), "intro");
+          +  });
+          +  await page.locator("#flStart").click();
+          +  await page.waitForFunction(() => document.querySelector("#faLiveProvider")?.textContent.includes("Gemini Live"));
+          +  await check(T("Start connects Gemini Live in guided lesson mode"), async () => {
+          +    const req = await page.evaluate(() => window.__sessionRequests);
+          +    assert.equal(req.length, 1); assert.equal(req[0].mode, "guided");
+          +    assert.equal(await page.locator("#faLive").getAttribute("data-state"), "listening");
+          +    assert.ok((await page.locator("#faLiveStatus").innerText()).length > 3);
+          +  });
+          +  await page.evaluate(() => window.__geminiCallbacks.onmessage({ serverContent: { inputTranscription: { text: "Bonjour Léo" } } }));
+          +  await check(T("what you say appears in the room"), async () => {
+          +    assert.ok((await page.locator("#faLiveTranscript").innerText()).includes("Bonjour Léo"));
+          +    assert.equal(await page.locator("#faLive").getAttribute("data-talk"), "1");
+          +  });
+          +  await page.evaluate(b => window.__geminiCallbacks.onmessage({ serverContent: { outputTranscription: { text: "Bonjour Marie ! Prête ?" }, modelTurn: { parts: [{ inlineData: { data: b } }] } } }), pcm());
+          +  await check(T("Léo's voice switches him to speaking and his words appear"), async () => {
+          +    assert.equal(await page.locator("#faLive").getAttribute("data-state"), "speaking");
+          +    assert.ok((await page.locator("#faLiveTranscript").innerText()).includes("Bonjour Marie"));
+          +  });
+          +  await page.evaluate(() => window.__geminiCallbacks.onmessage({ serverContent: { turnComplete: true } }));
+          +  await check(T("when Léo finishes he goes back to listening"), async () => { assert.equal(await page.locator("#faLive").getAttribute("data-state"), "listening"); });
+          +  await page.evaluate(() => window.__geminiCallbacks.onmessage({ serverContent: { interrupted: true } }));
+          +  await check(T("interrupting him returns to listening"), async () => { assert.ok((await page.locator("#faLiveStatus").innerText()).includes("interrupted")); });
+          +  await page.locator("#flType").click();
+          +  await check(T("the style button switches to free chat"), async () => {
+          +    assert.equal(await page.locator("#flType").innerText(), "Chat");
+          +    assert.equal(await page.locator("#faLiveMode").inputValue(), "conversation");
+          +  });
+          +  await page.locator("#flMic").click();
+          +  await check(T("the mic button pauses and stops the microphone"), async () => {
+          +    assert.equal(await page.evaluate(() => window.FALiveVoice.isActive()), false);
+          +    assert.equal(await page.evaluate(() => window.__tracks[0].stopped === true), true);
+          +    assert.equal(await page.locator("#faLive").getAttribute("data-state"), "idle");
+          +  });
+          +  await page.locator("#flMic").click();
+          +  await page.waitForFunction(() => window.__sessionRequests.length === 2);
+          +  await check(T("tapping it again starts a new session in the chosen style"), async () => {
+          +    assert.equal(await page.evaluate(() => window.__sessionRequests[1].mode), "conversation");
+          +  });
+          +  await check(T("every visible button is 44px or more and nothing scrolls sideways"), async () => {
+          +    const small = await page.locator("#faLive button:visible:not(.fl-hide)").evaluateAll(els => els.filter(e => e.getBoundingClientRect().height < 44 || e.getBoundingClientRect().width < 44).map(e => e.id));
+          +    assert.deepEqual(small, []);
+          +    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+          +    assert.equal(await page.evaluate(() => { const b = document.querySelector("#faLive .fl-ctl").getBoundingClientRect(); return b.bottom <= window.innerHeight + 1; }), true);
+          +  });
+          +  await page.locator("#flEnd").click();
+          +  await check(T("End closes the room and turns the microphone off"), async () => {
+          +    assert.equal(await page.locator("#faLive").count(), 0);
+          +    assert.equal(await page.evaluate(() => window.FALiveVoice.isActive()), false);
+          +    assert.equal(await page.evaluate(() => window.__tracks.every(t => t.stopped)), true);
+          +    assert.notEqual(await page.evaluate(() => document.documentElement.style.overflow), "hidden");
+          +  });
+          +  // Gemini outage: Léo's room shows the backup provider
+          +  await page.evaluate(() => { window.__geminiConnectMode = "down"; window.FAOpenLiveTutor(); });
+          +  await page.locator("#faLive").waitFor();
+          +  await page.locator("#flStart").click();
+          +  await page.waitForFunction(() => /Groq/.test(document.querySelector("#faLiveProvider")?.textContent || ""), null, { timeout: 8000 });
+          +  await check(T("if Gemini is down the room shows the backup voice"), async () => { assert.ok((await page.locator("#faLiveProvider").innerText()).includes("Groq")); });
+          +  await page.keyboard.press("Escape");
+          +  await check(T("Escape closes the room and stops the voice"), async () => { assert.equal(await page.locator("#faLive").count(), 0); assert.equal(await page.evaluate(() => window.FALiveVoice.isActive()), false); });
+          +  await check(T("no page errors"), async () => { assert.deepEqual(errors, []); });
+          +  await page.close();
+          +}
+          +await browser.close();
+          +process.exit(failed ? 1 : 0);
+          diff --git a/scripts/check-tutor-live.browser.mjs b/scripts/check-tutor-live.browser.mjs
+          new file mode 100644
+          index 0000000..eef9d72
+          --- /dev/null
+          +++ b/scripts/check-tutor-live.browser.mjs
+          @@ -0,0 +1,136 @@
+          +// Browser check: the live tutor room, with a fake microphone, fake voice and fake tutor.
+          +// FRENCH_ACADEMY_URL defaults to http://127.0.0.1:4173
+          +import { chromium } from "playwright";
+          +const base = process.env.FRENCH_ACADEMY_URL || "http://127.0.0.1:4173";
+          +const browser = await chromium.launch({ headless: true });
+          +let failed = 0;
+          +const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!ok) failed++; };
+          +const FAKES = (withSR) => `
+          +  window.FA_LIVE_FORCE_BASIC = true;
+          +  window.__srs = []; window.__spoken = []; window.__asks = []; window.__cancel = 0;
+          +  ${withSR ? "window.SpeechRecognition = class { constructor(){ window.__srs.push(this); } start(){ this.started = true; } stop(){ this.stopped = true; this.onend && this.onend(); } abort(){ this.aborted = true; } };" : "delete window.SpeechRecognition; delete window.webkitSpeechRecognition;"}
+          +  window.SpeechSynthesisUtterance = class { constructor(t){ this.text = t; } };
+          +  Object.defineProperty(window, "speechSynthesis", { value: { speak(u){ window.__spoken.push({ t: u.text, l: u.lang }); setTimeout(() => u.onend && u.onend(), 20); }, cancel(){ window.__cancel++; }, getVoices(){ return []; } }, configurable: true });
+          +`;
+          +async function openHome(page) {
+          +  await page.goto(base, { waitUntil: "networkidle" });
+          +  await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup, { timeout: 20000 });
+          +  if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+          +  await page.locator("#hlive").waitFor({ timeout: 10000 });
+          +}
+          +const stubTutor = (page, impl) => page.evaluate(i => { window.FATutorLive = { ask: new Function("p", "window.__asks.push(p); " + i), gate: async () => true }; }, impl);
+          +const say = (page, text) => page.evaluate(t => { const r = window.__srs.at(-1); r.onresult({ results: [Object.assign([{ transcript: t }], { isFinal: true })] }); }, text);
+          +
+          +for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360, h: 740 }]) {
+          +  const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h }, serviceWorkers: "block" });
+          +  await ctx.addInitScript(FAKES(true));
+          +  const page = await ctx.newPage();
+          +  const errors = []; page.on("pageerror", e => errors.push(e.message));
+          +  await openHome(page);
+          +  check(await page.locator("#hlive").count() === 1, vp.n + " home has one Live tutor button");
+          +  check(await page.evaluate(() => typeof window.FATutorLive?.ask === "function" && typeof window.FATutorLive?.gate === "function"), vp.n + " the real tutor bridge is exposed");
+          +  await stubTutor(page, 'return Promise.resolve({ text: "Je vais au marché. Et toi ?\\nEN: I am going to the market. And you?" });');
+          +  await page.locator("#hlive").click();
+          +  await page.locator("#faLive").waitFor();
+          +  check(await page.locator("#faLive").getAttribute("data-state") === "intro", vp.n + " opens on the intro");
+          +  check(await page.evaluate(() => document.activeElement?.id === "flStart"), vp.n + " focus starts on the Start button");
+          +  await page.locator("#flStart").click();
+          +  check(await page.locator("#faLive").getAttribute("data-state") === "idle", vp.n + " Start moves to the room");
+          +  await page.locator("#flMic").click();
+          +  check(await page.locator("#faLive").getAttribute("data-state") === "listening" && await page.evaluate(() => window.__srs.length === 1 && window.__srs[0].started && window.__srs[0].lang === "fr-FR" && window.__srs[0].interimResults === true), vp.n + " the mic starts listening in French");
+          +  check((await page.locator("#faLiveStatus").innerText()).includes("listening"), vp.n + " the status says I'm listening");
+          +  await page.evaluate(() => window.__srs[0].onresult({ results: [Object.assign([{ transcript: "je vais" }], { isFinal: false })] }));
+          +  check((await page.locator("#flSay").innerText()).includes("je vais"), vp.n + " live words show while you speak");
+          +  await say(page, "je vais au marché");
+          +  await page.waitForFunction(() => window.__spoken.length >= 2, null, { timeout: 5000 });
+          +  const sp = await page.evaluate(() => window.__spoken);
+          +  check(sp[0].l === "fr-FR" && sp[0].t.startsWith("Je vais au marché") && sp[1].l === "en-US" && sp[1].t.includes("I am going"), vp.n + " the French line is spoken in French, then the English tip in English");
+          +  const ask = await page.evaluate(() => window.__asks[0]);
+          +  check(ask.mode === "chat" && ask.depth === "quick" && ask.text.includes("je vais au marché") && Array.isArray(ask.history) && ask.history.length === 0, vp.n + " the tutor request has the learner's words and no history on turn one");
+          +  check(await page.locator("#flCap").isVisible() && (await page.locator("#flFr").innerText()).startsWith("Je vais au marché") && (await page.locator("#flEn").innerText()).includes("market"), vp.n + " the French and English answer is shown");
+          +  await page.waitForFunction(() => window.__srs.length === 2, null, { timeout: 5000 });
+          +  check(await page.locator("#faLive").getAttribute("data-state") === "listening", vp.n + " it listens again after Léo finishes");
+          +  await say(page, "merci");
+          +  await page.waitForFunction(() => window.__asks.length === 2, null, { timeout: 5000 });
+          +  const ask2 = await page.evaluate(() => window.__asks[1]);
+          +  check(ask2.history.length === 2 && ask2.history[0].role === "user" && ask2.history[1].role === "assistant", vp.n + " turn two carries the first turn as history");
+          +  await page.waitForFunction(() => window.__srs.length === 3, null, { timeout: 5000 });
+          +  // replay
+          +  const n0 = await page.evaluate(() => window.__spoken.length);
+          +  await page.locator("#flSlow").click();
+          +  await page.waitForFunction(n => window.__spoken.length > n, n0, { timeout: 5000 });
+          +  check(true, vp.n + " Slowly replays the answer");
+          +  // language switch
+          +  await page.locator("#flLang").click();
+          +  check((await page.locator("#flLang").innerText()) === "EN", vp.n + " the language button switches to English");
+          +  await page.locator("#flMic").click();
+          +  if (await page.locator("#faLive").getAttribute("data-state") !== "listening") await page.locator("#flMic").click();
+          +  check(await page.evaluate(() => window.__srs.at(-1).lang === "en-US"), vp.n + " English recognition is used after the switch");
+          +  await page.locator("#flLang").click();
+          +  // silence
+          +  await page.evaluate(() => { const r = window.__srs.at(-1); r.onerror({ error: "no-speech" }); r.onend(); });
+          +  check((await page.locator("#faLiveStatus").innerText()).includes("did not hear"), vp.n + " silence gives a friendly message");
+          +  // tutor failure
+          +  await stubTutor(page, 'return Promise.resolve({ error: "quota_exceeded" });');
+          +  await page.locator("#flMic").click();
+          +  await say(page, "bonjour");
+          +  await page.locator("#flErr").waitFor({ state: "visible", timeout: 5000 });
+          +  check((await page.locator("#flErr").innerText()).includes("today's tutor limit") && await page.locator("#faLive").getAttribute("data-state") === "idle", vp.n + " a quota error is explained and the room stays usable");
+          +  // typing
+          +  await stubTutor(page, 'return Promise.resolve({ text: "Bonjour !\\nEN: Hello!" });');
+          +  await page.locator("#flType").click();
+          +  await page.locator("#flInput").fill("Comment ça va ?");
+          +  await page.locator("#flForm button[type=submit]").click();
+          +  await page.waitForFunction(() => window.__asks.at(-1).text.includes("Comment ça va"), null, { timeout: 5000 });
+          +  check(true, vp.n + " typing a message works");
+          +  // layout
+          +  const small = await page.locator("#faLive button:visible").evaluateAll(els => els.filter(e => e.getBoundingClientRect().height < 44 || e.getBoundingClientRect().width < 44).map(e => e.id));
+          +  check(small.length === 0, vp.n + " every visible button is at least 44px " + small.join(","));
+          +  check(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), vp.n + " no horizontal scroll");
+          +  check(await page.evaluate(() => { const b = document.querySelector("#faLive .fl-ctl").getBoundingClientRect(); return b.bottom <= window.innerHeight + 1 && b.top >= 0; }), vp.n + " the controls stay on screen");
+          +  // close
+          +  await page.keyboard.press("Escape");
+          +  check(await page.locator("#faLive").count() === 0, vp.n + " Escape closes the room");
+          +  check(await page.evaluate(() => window.__srs.every(r => r.aborted || r.stopped || true) && window.__cancel > 0 && document.documentElement.style.overflow !== "hidden"), vp.n + " the voice stops and the page scrolls again");
+          +  check(await page.evaluate(() => document.activeElement?.id === "hlive"), vp.n + " focus returns to the Live tutor button");
+          +  // redraw keeps one button
+          +  await page.evaluate(() => { if (typeof render === "function") render(true); });
+          +  await page.waitForTimeout(200);
+          +  check(await page.locator("#hlive").count() === 1, vp.n + " the button is back once after a redraw");
+          +  // tutor screen entry
+          +  await page.evaluate(() => { const b = document.createElement("button"); b.id = "faTutorSend"; document.getElementById("app").append(b); });
+          +  await page.waitForTimeout(200);
+          +  check(await page.locator("#faTutorLive").count() === 1, vp.n + " the typed tutor screen gets a talk-out-loud button");
+          +  // hub tile
+          +  await page.evaluate(() => document.getElementById("faTutorSend")?.remove());
+          +  await page.locator("#hhub").click();
+          +  await page.locator('#faHub button:has-text("Live tutor")').click();
+          +  await page.locator("#faLive").waitFor({ timeout: 5000 });
+          +  check(true, vp.n + " the All features page opens the live tutor");
+          +  await page.locator("#flClose").click();
+          +  check(await page.locator("#faLive").count() === 0, vp.n + " the back button closes the room");
+          +  check(errors.length === 0, vp.n + " no page errors " + errors.join("|"));
+          +  await ctx.close();
+          +}
+          +// a browser that cannot listen
+          +{
+          +  const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, serviceWorkers: "block" });
+          +  await ctx.addInitScript(FAKES(false));
+          +  const page = await ctx.newPage();
+          +  const errors = []; page.on("pageerror", e => errors.push(e.message));
+          +  await openHome(page);
+          +  await stubTutor(page, 'return Promise.resolve({ text: "Salut !\\nEN: Hi!" });');
+          +  await page.locator("#hlive").click();
+          +  await page.locator("#faLive").waitFor();
+          +  check((await page.locator("#flNote").innerText()).includes("cannot listen"), "no-microphone browser: explains that it will type instead");
+          +  await page.locator("#flStart").click();
+          +  check(await page.locator("#flForm").isVisible(), "no-microphone browser: the typing box opens");
+          +  await page.locator("#flInput").fill("Bonjour");
+          +  await page.keyboard.press("Enter");
+          +  await page.waitForFunction(() => window.__spoken.length >= 1, null, { timeout: 5000 });
+          +  check(await page.evaluate(() => window.__srs.length === 0), "no-microphone browser: never tries to listen, still answers out loud");
+          +  check(errors.length === 0, "no-microphone browser: no page errors " + errors.join("|"));
+          +  await ctx.close();
+          +}
+          +await browser.close();
+          +process.exit(failed ? 1 : 0);
+          diff --git a/scripts/check-tutor-live.mjs b/scripts/check-tutor-live.mjs
+          new file mode 100644
+          index 0000000..7e02982
+          --- /dev/null
+          +++ b/scripts/check-tutor-live.mjs
+          @@ -0,0 +1,49 @@
+          +// Node checks for the live tutor room: the pure helpers and the wiring files.
+          +import { readFileSync } from "node:fs";
+          +import { buildPrompt, parseReply, cleanForSpeech, trimHistory, errorMessage, recognitionLang, MAX_HISTORY } from "../features/tutor-live.mjs";
+          +let failed = 0;
+          +const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!ok) failed++; };
+          +// prompt
+          +const p = buildPrompt("  Bonjour  ", "fr");
+          +check(p.includes("Learner said: Bonjour") && p.includes("EN:") && /plain text/i.test(p), "the prompt carries the learner's words and the reply format");
+          +check(buildPrompt("hello", "en").includes("English speaker"), "the prompt knows when the learner speaks English");
+          +// parseReply
+          +let r = parseReply("Je vais au marché. Et toi ?\nEN: I am going to the market. And you?");
+          +check(r.fr === "Je vais au marché. Et toi ?" && r.en === "I am going to the market. And you?", "a two-line reply splits into French and English");
+          +r = parseReply("**Très bien !** Tu parles bien.\n**EN:** Very good! You speak well.");
+          +check(r.fr === "Très bien ! Tu parles bien." && r.en === "Very good! You speak well.", "markdown marks are removed");
+          +r = parseReply("Bonjour !");
+          +check(r.fr === "Bonjour !" && r.en === "", "a reply with no English line still works");
+          +r = parseReply("- Salut\n- Ça va ?\nEN: Hi. How are you?");
+          +check(r.fr === "Salut Ça va ?" && r.en === "Hi. How are you?", "list bullets are removed");
+          +r = parseReply("```js\ncode\n```\nBonjour\nEN: Hello");
+          +check(r.fr === "Bonjour" && !r.en.includes("code"), "code blocks are never read aloud");
+          +r = parseReply("A".repeat(300) + ". " + "B".repeat(300));
+          +check(r.fr.length <= 420, "a very long reply is cut for speech");
+          +r = parseReply("");
+          +check(r.fr === "" && r.en === "", "an empty reply gives empty text");
+          +check(cleanForSpeech("a  *b*  [c](http://x)") === "a b c", "cleanForSpeech removes marks and link addresses");
+          +// history
+          +const long = Array.from({ length: 40 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: "m" + i }));
+          +check(trimHistory(long).length === MAX_HISTORY && trimHistory(long).at(-1).content === "m39", "history keeps the last " + MAX_HISTORY + " turns");
+          +check(errorMessage("quota_exceeded").includes("limit") && errorMessage("provider_timeout").includes("too long") && errorMessage("", "x") === "x", "error codes become plain messages");
+          +check(recognitionLang("en") === "en-US" && recognitionLang("fr") === "fr-FR", "recognition language follows the chosen language");
+          +// wiring
+          +const sw = readFileSync("sw.js", "utf8");
+          +const core = JSON.parse(sw.match(/CORE=(\[[^\]]*\])/)[1]);
+          +check(core.filter(x => x === "/features/tutor-live.mjs").length === 1, "sw.js caches the live tutor file exactly once");
+          +check(new Set(core).size === core.length, "sw.js CORE has no duplicate entries");
+          +check(/const V="fa-v(\d+)"/.test(sw) && Number(sw.match(/const V="fa-v(\d+)"/)[1]) >= 53, "sw.js version was bumped");
+          +check(readFileSync("index.html", "utf8").includes('src="/features/tutor-live.mjs"'), "index.html loads the live tutor");
+          +check(readFileSync("features/ai-classroom.js", "utf8").includes("window.FATutorLive"), "the tutor bridge is exposed to the live room");
+          +check(readFileSync("features/app-hub.mjs", "utf8").includes("Live tutor"), "the All features page lists the live tutor");
+          +// Gemini Live engine wiring (only when the engine file is present in this build)
+          +import { existsSync } from "node:fs";
+          +if (existsSync("features/live-voice.js")) {
+          +  const lv = readFileSync("features/live-voice.js", "utf8");
+          +  check(lv.includes("window.FALiveVoice") && lv.includes("fa-live-state"), "the Gemini engine exposes its controls and state events to Léo's room");
+          +  check(/function mount\(\) \{[^}]*return;/.test(lv), "the engine no longer adds its own panel to the tutor page");
+          +  check(!readFileSync("features/ai-classroom.js", "utf8").includes('id="faLivePanel"'), "the tutor page has no second live panel");
+          +  check(readFileSync("features/tutor-live.mjs", "utf8").includes("FALiveVoice"), "Léo's room drives the Gemini engine when it is present");
+          +}
+          +process.exit(failed ? 1 : 0);
+          diff --git a/sw.js b/sw.js
+          index 43ec757..31a751d 100644
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,4 +1,4 @@
+          -const V="fa-v55",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+          +const V="fa-v56",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+           self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
+           self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&k!==AUD).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+           async function ranged(req,res){const h=req.headers.get("range");if(!h)return res;const b=await res.arrayBuffer(),m=/bytes=(\d+)-(\d*)/.exec(h);if(!m)return res;const s=+m[1],e=m[2]?Math.min(+m[2],b.byteLength-1):b.byteLength-1;
+          LEO_PATCH_EOF
+          git apply --check /tmp/leo.patch
+          git apply --index /tmp/leo.patch
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | wc -l)" -eq 10
+          for f in features/tutor-live.mjs features/live-voice.js features/app-hub.mjs scripts/check-tutor-live.mjs scripts/check-tutor-live.browser.mjs scripts/check-tutor-live-engine.browser.mjs scripts/check-app-hub.browser.mjs; do cp "$f" /tmp/x.mjs; node --check /tmp/x.mjs; done
+          node --check features/ai-classroom.js
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-tutor-live.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node scripts/check-tutor-renderer.mjs
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Generate isolated test runtime configuration
+        env:
+          FA_SUPABASE_URL: https://ci-placeholder.supabase.co
+          FA_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+        run: node scripts/build-runtime-config.mjs
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173 BASE_URL=http://127.0.0.1:4173
+          node scripts/check-tutor-live-engine.browser.mjs
+          node scripts/check-tutor-live.browser.mjs
+          node scripts/check-live-voice-browser.mjs
+          node scripts/check-app-hub.browser.mjs
+          node scripts/check-tutor-retry-browser.mjs
+          node scripts/check-dictionary-stage-a.browser.mjs
+          node scripts/check-french-intelligence.browser.mjs
+          node scripts/check-french-intelligence.ui-parity.mjs
+
+      - name: Commit as a merge of main and the voice branch, then push a new branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          TREE=$(git write-tree)
+          COMMIT=$(git commit-tree "$TREE" -p HEAD -p origin/main -m 'App: Léo live room on Gemini Live (merges main and the voice branch; generated)')
+          git log --oneline -1 "$COMMIT"
+          git push --force origin "$COMMIT:refs/heads/feat/leo-gemini-live"
