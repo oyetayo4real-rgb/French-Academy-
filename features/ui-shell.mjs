@@ -91,7 +91,7 @@ button.g{background:var(--glass);border-color:var(--glass-bd);border-radius:14px
 #app textarea.inp,#app .fi-input,#app select.inp,#app input.inp{display:block;width:100%;margin:6px 0 10px;padding:12px}
 #app .card>label{display:block;margin-top:6px}
 #app>.top2 #tacc,#app>.top2 #tinst{display:none}#app>.top2:not(:has(button:not(#tacc):not(#tinst))){display:none}
-#app .fi-hero{padding:12px 16px;border-radius:18px;margin:8px 0}#app .fi-hero h1{font-size:20px;margin:2px 0}#app .fi-hero p,#app .fi-wrap>.fi-note,#app .fi-wrap>.fi-source{display:none}
+#app .fi-hero{padding:12px 16px;border-radius:18px;margin:8px 0}#app .fi-hero h1{font-size:20px;margin:2px 0}#app .fi-hero p,#app .fi-wrap>.fi-note,#app .fi-wrap>.fi-source,#app .fa-src{display:none}
 #app .fi-grid{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;margin:8px 0;scrollbar-width:none}#app .fi-grid::-webkit-scrollbar{display:none}
 #app .fi-tab{flex:0 0 auto;width:auto;min-width:104px;min-height:56px;padding:8px 12px;border-radius:16px;background:var(--glass);border:1px solid var(--glass-bd);text-align:left}
 #app .fi-tab .fi-muted{display:none}#app .fi-tab.active{border:2px solid var(--ac);box-shadow:0 0 14px rgba(60,110,255,.4)}

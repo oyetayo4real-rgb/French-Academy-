@@ -63,7 +63,7 @@ function mount() {
       if (!r || typeof r.text !== "string" || !r.text.trim()) throw new Error(r && r.message ? r.message : "The AI did not return an answer.");
       out.innerHTML = (AI().markdown ? AI().markdown(r.text) : esc(r.text)) + '<p class="fi-muted" role="note">AI answers can contain mistakes. Check important points in a dictionary or grammar reference.</p>';
     } catch (e) {
-      out.textContent = (e && e.message ? e.message : "The AI could not answer just now.") + " Please try again.";
+      out.textContent = (e && e.message ? e.message : "The AI could not answer just now. Please try again.");
     } finally { go.disabled = false; go.textContent = label; }
   };
   byId("faAiGo").addEventListener("click", run);

@@ -64,7 +64,7 @@ export function renderRichHtml(word, entry, { showSensitive = false } = {}) {
     (entry.ipa ? '<p class="fi-muted">Pronunciation: ' + escapeHtml(entry.ipa) + "</p>" : "") + groups +
     (entry.phrases?.length ? "<p><b>Phrases:</b> " + escapeHtml(entry.phrases.join(" \u00b7 ")) + "</p>" : "") +
     (entry.related?.length ? "<p><b>Related words:</b> " + escapeHtml(entry.related.join(", ")) + "</p>" : "") +
-    toggle + '<span class="fi-tag">Source: <a href="https://en.wiktionary.org/wiki/' + encodeURIComponent(word) + '" target="_blank" rel="noopener noreferrer">Wiktionary</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>) \u00b7 <a href="https://en.wiktionary.org/wiki/' + encodeURIComponent(word) + '?action=history" target="_blank" rel="noopener noreferrer">authors</a> \u00b7 shared under the same licence</span></div>';
+    toggle + '<span class="fi-tag fa-src">Source: <a href="https://en.wiktionary.org/wiki/' + encodeURIComponent(word) + '" target="_blank" rel="noopener noreferrer">Wiktionary</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>) \u00b7 <a href="https://en.wiktionary.org/wiki/' + encodeURIComponent(word) + '?action=history" target="_blank" rel="noopener noreferrer">authors</a> \u00b7 shared under the same licence</span></div>';
 }
 
 // ---- French view ----

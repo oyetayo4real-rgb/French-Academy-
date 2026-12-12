@@ -34,7 +34,7 @@ try{
       const text=await page.locator("#fiAnswer").innerText();
       assert.ok(text.includes(word),profile.name+" displays "+word);
       const status=importedData[word][4].status;
-      assert.match(text,/Sources? ?:/);assert.doesNotMatch(text,/pas encore relu|not yet reviewed|francophone|needs French-speaker/i,profile.name+" shows no review label for "+word+" ("+status+")");
+      assert.match(await page.locator("#fiAnswer").textContent(),/Sources? ?:/);assert.doesNotMatch(text,/Sources? ?:/,profile.name+" hides the source links on the page");assert.doesNotMatch(text,/pas encore relu|not yet reviewed|francophone|needs French-speaker/i,profile.name+" shows no review label for "+word+" ("+status+")");
       for(const sense of importedData[word][4].senses||[])if(sense.label)assert.ok(text.includes("("+sense.label+")"),profile.name+" displays register label for "+word);
       const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth);
       assert.equal(overflow,false,profile.name+" must not scroll horizontally at "+profile.viewport.width+"px");

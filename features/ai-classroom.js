@@ -300,7 +300,23 @@
     render();
   };
   function faNeedSignIn() { if (typeof AUTH !== "undefined" && AUTH && AUTH.user) return true; view = "auth"; render(); return false; }
-  async function faTutorRequest(payload) { return api("/functions/v1/" + FA_TUTOR_FUNCTION_SLUG, { m: "POST", body: payload }); }
+  const FA_AI_ERRORS = {
+    quota_exceeded: "You have used today's free AI questions (25 a day). They come back tomorrow, and everything else in the app still works.",
+    quota_unavailable: "Académie AI cannot check your daily allowance right now. Please try again in a moment.",
+    provider_rate_limit: "The AI is busy right now. Please try again in a few seconds.",
+    provider_timeout: "The AI took too long to answer. Please try again.",
+    provider_unavailable: "The AI is temporarily unavailable. Please try again shortly.",
+    not_signed_in: "Please sign in to use the AI tutor.",
+    invalid_request: "That message could not be sent. Please check it and try again."
+  };
+  function faFriendlyAiError(error) {
+    const raw = String((error && error.message) || error || "").trim();
+    return FA_AI_ERRORS[raw] || raw;
+  }
+  async function faTutorRequest(payload) {
+    try { return await api("/functions/v1/" + FA_TUTOR_FUNCTION_SLUG, { m: "POST", body: payload }); }
+    catch (error) { const e = new Error(faFriendlyAiError(error)); e.code = String((error && error.message) || ""); throw e; }
+  }
   async function faLoadDailySdk() {
     const available = window.DailyIframe || window.Daily;
     if (available && typeof available.createFrame === "function") return available;
