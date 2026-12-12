@@ -1,0 +1,591 @@
+name: Restyle - Learn, Classes, tutor chat, AI-only tools
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/restyle-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restyle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/academie-gemini-live
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = "237b5db1371cc37228622fc9ea5aaa1cfbf96391" || echo "NOTE: the branch has moved on since this change was prepared"
+          cat > /tmp/ui1.patch <<'UI1_PATCH_EOF'
+          diff --git a/features/ai-classroom.js b/features/ai-classroom.js
+          index fc3c4a0..1c07735 100644
+          --- a/features/ai-classroom.js
+          +++ b/features/ai-classroom.js
+          @@ -434,7 +434,7 @@
+                 else{FA_AI.messages=[];FA_AI.activeConversationId=null;}
+               }
+               if(!FA_AI.activeConversationId)faStartTutorConversation();
+          -    const messageHtml = FA_AI.messages.map((m, index) => '<div class="card" style="margin:8px 0"><b>' + (m.role === "user" ? "You" : "Académie AI") + '</b><div class="fa-answer" style="margin-top:8px;line-height:1.75">' + (m.role === "assistant" ? faMarkdown(m.content) : '<div style="white-space:pre-wrap">' + faSafe(m.content) + "</div>") + "</div>" + (m.role === "assistant" ? '<button class="g" type="button" data-fa-speak="' + index + '">🔊 Listen</button><p class="fa-tutor-answer-note" role="note">AI answers can contain mistakes. Check important points in a dictionary or grammar reference.</p>' : "") + "</div>").join("");
+          +    const messageHtml = FA_AI.messages.map((m, index) => '<div class="card fa-msg ' + (m.role === "user" ? "fa-msg-user" : "fa-msg-ai") + '" style="margin:8px 0"><b>' + (m.role === "user" ? "You" : "Académie AI") + '</b><div class="fa-answer" style="margin-top:8px;line-height:1.75">' + (m.role === "assistant" ? faMarkdown(m.content) : '<div style="white-space:pre-wrap">' + faSafe(m.content) + "</div>") + "</div>" + (m.role === "assistant" ? '<button class="g" type="button" data-fa-speak="' + index + '">🔊 Listen</button><p class="fa-tutor-answer-note" role="note">AI answers can contain mistakes. Check important points in a dictionary or grammar reference.</p>' : "") + "</div>").join("");
+               const conversationOptions=FA_AI.conversations.slice().sort((a,b)=>b.updatedAt-a.updatedAt).map(item=>'<option value="'+faSafe(item.id)+'"'+(item.id===FA_AI.activeConversationId?" selected":"")+'>'+faSafe(item.title||"New conversation")+'</option>').join("");
+               // The live voice screen is Académie's room (features/tutor-live.mjs). This card only opens it.
+               const liveConversationPanel = '<section id="faLeoCard" class="card"><h2 style="margin:0 0 6px">🎙️ Talk with Académie</h2><p class="mu">Speak naturally in French or English. Académie, the robot tutor, listens, answers out loud, and you can interrupt at any time.</p><button id="faTutorLive" type="button" style="width:100%;min-height:48px">Start live conversation</button></section>';
+          diff --git a/features/ai-tools.mjs b/features/ai-tools.mjs
+          index c6529ba..d6b46dd 100644
+          --- a/features/ai-tools.mjs
+          +++ b/features/ai-tools.mjs
+          @@ -1,6 +1,6 @@
+           // AI help inside French Intelligence: Ask & explain, Conjugate and Writing check.
+          -// Signed-in users get an "Ask Académie AI" box under each local tool. It uses the same tutor service as the typed tutor
+          -// (window.FATutorAI, set up by ai-classroom.js). The instant local answer above it keeps working offline.
+          +// Signed-in users get AI-only versions of these three tabs. It uses the same tutor service as the typed tutor
+          +// (window.FATutorAI, set up by ai-classroom.js). Signed-out visitors keep the offline local tools.
+           const byId = id => document.getElementById(id);
+           const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+           const AI = () => window.FATutorAI;
+          @@ -16,22 +16,44 @@ export function promptWriting(text) {
+             return "A learner wrote the French text between the triple quotes. Check it. Reply in Markdown with these parts: **Corrected text**; **Mistakes** as a list, each item as original → correction with a one-line reason in English; **More natural version** (one idiomatic rewrite); **Level** (estimated CEFR level). If there are no mistakes, say so kindly. Do not translate the text unless asked.\nText:\n\"\"\"\n" + text + "\n\"\"\"";
+           }
+ 
+          +const TENSES = [["présent", "Présent"], ["imparfait", "Imparfait"], ["futur simple", "Futur simple"], ["conditionnel présent", "Conditionnel présent"], ["passé composé", "Passé composé"], ["plus-que-parfait", "Plus-que-parfait"], ["subjonctif présent", "Subjonctif présent"], ["impératif", "Impératif"]];
+          +const EXAMPLES = ["Explain ne … pas", "When do I use tu and vous?", "Explain passé composé", "Why is maison feminine?"];
+          +
+          +// When signed in, these three tabs are AI-only: the old phrase-matching answers and their limits are replaced.
+           const TOOLS = {
+          -  fiAsk: { title: "Ask Académie AI", btn: "✨ Explain with AI", read: () => byId("fiInput")?.value.trim() || "", prompt: promptAsk, empty: "Type your question first." },
+          -  fiConjugate: { title: "Ask Académie AI", btn: "✨ Full conjugation with AI", read: () => byId("fiVerb")?.value.trim() || "", prompt: v => promptVerb(v, byId("fiTense")?.value || "present"), empty: "Type a verb first." },
+          -  fiCheck: { title: "Ask Académie AI", btn: "✨ Check my writing with AI", read: () => byId("fiInput")?.value.trim() || "", prompt: promptWriting, empty: "Write or paste your French text first." }
+          +  fiAsk: {
+          +    h: "Ask about French", btn: "✨ Explain", empty: "Type your question first.",
+          +    hint: "Académie AI explains in English with French examples.",
+          +    form: () => '<label class="fi-label" for="fiInput">Your question</label><textarea class="fi-input" id="fiInput" rows="3" maxlength="1500" placeholder="Example: Why do we say « j\'ai vingt ans » instead of « je suis vingt ans » ?"></textarea>' +
+          +      '<div class="fi-row" style="margin:8px 0">' + EXAMPLES.map((x, i) => '<button type="button" class="g" data-faai-ex="' + i + '" style="min-height:44px">' + esc(x) + '</button>').join("") + '</div>',
+          +    read: () => byId("fiInput")?.value.trim() || "", prompt: promptAsk
+          +  },
+          +  fiConjugate: {
+          +    h: "Verb conjugator", btn: "✨ Conjugate", empty: "Type a verb first.",
+          +    hint: "Any French verb, any tense. Académie AI shows the table, the auxiliary and example sentences.",
+          +    form: () => '<label class="fi-label" for="fiVerb">Verb (infinitive)</label><input class="fi-input" id="fiVerb" value="être" placeholder="Infinitive, e.g. parler" maxlength="40">' +
+          +      '<label class="fi-label" for="fiTense">Tense</label><select class="fi-input" id="fiTense" aria-label="Conjugation tense">' + TENSES.map(t => '<option value="' + t[0] + '">' + t[1] + '</option>').join("") + '</select>',
+          +    read: () => byId("fiVerb")?.value.trim() || "", prompt: v => promptVerb(v, byId("fiTense")?.value || "présent")
+          +  },
+          +  fiCheck: {
+          +    h: "French writing checker", btn: "✨ Check my writing", empty: "Write or paste your French text first.",
+          +    hint: "Académie AI corrects the text, explains each mistake and suggests a more natural version.",
+          +    form: () => '<label class="fi-label" for="fiInput">Paste your French text</label><textarea class="fi-input" id="fiInput" rows="5" maxlength="3000" placeholder="Write or paste a sentence…"></textarea>',
+          +    read: () => byId("fiInput")?.value.trim() || "", prompt: promptWriting
+          +  }
+           };
+ 
+           function mount() {
+          -  if (!ready() || byId("faAiBox")) return;
+          +  if (!ready()) return;
+             const key = Object.keys(TOOLS).find(id => byId(id));
+             if (!key) return;
+          -  const tool = TOOLS[key], host = byId(key).closest(".fi-panel"); if (!host) return;
+          -  const box = document.createElement("section"); box.id = "faAiBox"; box.className = "fi-result"; box.setAttribute("aria-label", tool.title);
+          -  box.innerHTML = '<div class="fi-muted" style="margin-bottom:8px">Want a deeper answer? ' + esc(tool.title) + ' explains it step by step.</div>' +
+          -    '<button type="button" id="faAiGo" style="min-height:48px;width:100%">' + esc(tool.btn) + '</button><div id="faAiOut" class="fa-answer" aria-live="polite" style="margin-top:10px;line-height:1.7"></div>';
+          -  host.appendChild(box);
+          -  byId("faAiGo").addEventListener("click", async () => {
+          +  const tool = TOOLS[key], panel = byId(key).closest(".fi-panel"); if (!panel || panel.dataset.aiNative) return;
+          +  panel.dataset.aiNative = "1";
+          +  panel.innerHTML = '<h2>' + esc(tool.h) + '</h2>' + tool.form() + '<div class="fi-muted" style="margin:6px 0 10px">' + esc(tool.hint) + '</div>' +
+          +    '<button type="button" id="faAiGo" style="min-height:48px;width:100%">' + esc(tool.btn) + '</button><div id="faAiOut" class="fa-answer" aria-live="polite" style="margin-top:12px;line-height:1.7"></div>';
+          +  // The "Try one of these" panel of the Ask tab belonged to the old engine; the AI form has its own examples.
+          +  if (key === "fiAsk") { const next = panel.nextElementSibling; if (next && next.querySelector("[data-fiprompt]")) next.remove(); }
+          +  const run = async () => {
+               const out = byId("faAiOut"), go = byId("faAiGo"), input = tool.read();
+               if (!input) { out.textContent = tool.empty; return; }
+               if (!ready()) { out.textContent = "Please sign in to use the AI help."; return; }
+          @@ -41,9 +63,11 @@ function mount() {
+                 if (!r || typeof r.text !== "string" || !r.text.trim()) throw new Error(r && r.message ? r.message : "The AI did not return an answer.");
+                 out.innerHTML = (AI().markdown ? AI().markdown(r.text) : esc(r.text)) + '<p class="fi-muted" role="note">AI answers can contain mistakes. Check important points in a dictionary or grammar reference.</p>';
+               } catch (e) {
+          -      out.textContent = (e && e.message ? e.message : "The AI could not answer just now.") + " The quick local answer above still works.";
+          +      out.textContent = (e && e.message ? e.message : "The AI could not answer just now.") + " Please try again.";
+               } finally { go.disabled = false; go.textContent = label; }
+          -  });
+          +  };
+          +  byId("faAiGo").addEventListener("click", run);
+          +  panel.querySelectorAll("[data-faai-ex]").forEach(b => b.addEventListener("click", () => { const i = byId("fiInput"); if (i) { i.value = EXAMPLES[+b.dataset.faaiEx]; run(); } }));
+           }
+ 
+           let queued = false;
+          diff --git a/features/ui-shell.mjs b/features/ui-shell.mjs
+          index 18cde92..9343596 100644
+          --- a/features/ui-shell.mjs
+          +++ b/features/ui-shell.mjs
+          @@ -5,7 +5,8 @@ import { wordOfTheDay } from "./dictionary-practice.mjs";
+           const $app = () => document.getElementById("app");
+           const byId = id => document.getElementById(id);
+           const KEY = "fa_theme";
+          -let want = "home";           // which part of Home is showing: "home" (compartments) or "learn" (the levels)
+          +let want = "home";
+          +const SECS = { learn: ["Learn", "Levels A1 to C2, flashcards and practice"], classes: ["Classes", "Join a class, see assignments and live sessions"], tools: ["Sound check and install", "Test the French voice and add the app to your home screen"] };           // which part of Home is showing: "home" (compartments) or "learn" (the levels)
+           let sheet = null;
+ 
+           function savedTheme() { try { return localStorage.getItem(KEY) === "white" ? "white" : "classic"; } catch { return "classic"; } }
+          @@ -20,7 +21,8 @@ function setTheme(t) { try { localStorage.setItem(KEY, t); } catch {} applyTheme
+           const CSS = `
+           :root{--glass:rgba(255,255,255,.06);--glass-bd:rgba(255,255,255,.13);--glow1:rgba(60,110,255,.30);--glow2:rgba(124,92,255,.18);--bar:rgba(20,26,42,.72)}
+           :root[data-fa-theme="white"]{--bg:#eef2fb;--tx:#14203b;--mu:#5b6785;--ac:#2457e6;--bd:rgba(20,32,59,.12);--card:#fff;--glass:rgba(255,255,255,.74);--glass-bd:rgba(255,255,255,.9);--glow1:rgba(80,130,255,.22);--glow2:rgba(160,120,255,.14);--bar:rgba(255,255,255,.82)}
+          -body{background:radial-gradient(520px 380px at 92% -4%,var(--glow1),transparent 70%),radial-gradient(460px 360px at -12% 24%,var(--glow2),transparent 70%),var(--bg) fixed}
+          +body{background:radial-gradient(520px 380px at 92% -4%,var(--glow1),transparent 70%),radial-gradient(460px 360px at -12% 24%,var(--glow2),transparent 70%),var(--bg);background-repeat:no-repeat;background-attachment:fixed;min-height:100vh}
+          +html{background:var(--bg)}
+           .card{background:var(--glass);border-color:var(--glass-bd);-webkit-backdrop-filter:blur(14px) saturate(1.25);backdrop-filter:blur(14px) saturate(1.25)}
+           body.fa-has-bar{padding-bottom:112px}
+           #lexique-credits{display:none}
+          @@ -36,7 +38,7 @@ body.fa-has-bar{padding-bottom:112px}
+           #faHomeNew .fh-hero .fh-bar{height:8px;border-radius:6px;background:rgba(255,255,255,.22);margin:8px 0 10px;overflow:hidden}
+           #faHomeNew .fh-hero .fh-bar i{display:block;height:100%;background:#fff;border-radius:6px}
+           #faHomeNew .fh-hero button{background:#fff;color:#1b3fae;min-height:44px;font-weight:600}
+          -#faHomeNew .fh-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}#faHomeNew .fh-chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#faHomeNew .fh-chips button{min-height:48px;padding:6px;font-size:13px;background:var(--glass);color:var(--tx);border:1px solid var(--glass-bd);border-radius:14px}
+          +#faHomeNew .fh-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}#faHomeNew .fh-chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#faHomeNew .fh-chips button{box-shadow:none;min-height:48px;padding:6px;font-size:13px;background:var(--glass);color:var(--tx);border:1px solid var(--glass-bd);border-radius:14px}
+           #faHomeNew .fh-tile{min-height:70px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;text-align:left;background:var(--glass);color:var(--tx);border:1px solid var(--glass-bd);border-radius:18px;padding:14px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+           #faHomeNew .fh-tile .e{font-size:26px}
+           #faHomeNew .fh-tile small{color:var(--mu)}
+          @@ -45,7 +47,7 @@ body.fa-has-bar{padding-bottom:112px}
+           .fa-row .c{margin-left:auto;width:26px;height:26px;border-radius:13px;display:grid;place-items:center;background:var(--glass);border:1px solid var(--glass-bd);color:var(--mu);font-size:13px}
+           #faBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));width:min(520px,calc(100% - 24px));height:64px;z-index:9000;display:none;align-items:center;justify-content:space-around;border-radius:32px;background:var(--bar);border:1px solid var(--glass-bd);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+           body.fa-has-bar #faBar{display:flex}
+          -#faBar button{background:transparent;color:var(--mu);border:0;border-radius:20px;min-width:52px;min-height:48px;padding:4px 6px;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px}
+          +#faBar button{box-shadow:none;background:transparent;color:var(--mu);border:0;border-radius:20px;min-width:52px;min-height:48px;padding:4px 6px;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px}
+           #faBar button .e{font-size:20px;line-height:1}
+           #faBar button[aria-current="page"]{color:var(--ac)}
+           #faBar button.fa-orb{width:64px;height:64px;min-width:64px;margin-top:-26px;border-radius:32px;color:#fff;border:2px solid rgba(255,255,255,.45);background:radial-gradient(circle at 35% 28%,#c3d6ff,#2457e6 66%);box-shadow:0 0 28px rgba(60,110,255,.9),inset 0 1px 3px rgba(255,255,255,.7)}
+          @@ -66,6 +68,34 @@ body.fa-has-bar #faBar{display:flex}
+           .fh-week .d.on i{height:78%;background:linear-gradient(180deg,#8db3ff,#2457e6);box-shadow:0 0 12px rgba(60,110,255,.55)}
+           .fh-week .d span{font-size:11px;color:var(--mu)}
+           .fh-week .d.today span{color:var(--ac);font-weight:700}
+          +#app[data-sec="learn"]>*:not([data-grp="progress"]):not([data-grp="study"]):not([data-grp="speak"]):not([data-grp="levels"]):not(#faSecHead){display:none!important}
+          +#app[data-sec="classes"]>*:not([data-grp="classes"]):not(#faSecHead){display:none!important}
+          +#app[data-sec="tools"]>*:not([data-grp="tools"]):not(#faSecHead){display:none!important}
+          +#faSecHead{margin:6px 0 2px}#faSecHead h2{font:700 24px Georgia,serif;margin:0}#faSecHead p{margin:2px 0 0}
+          +#app[data-sec="learn"] .lv.card{padding:14px 16px}
+          +.lv.card{position:relative;padding-right:52px;border-radius:18px}
+          +.lv.card::after{content:"›";position:absolute;right:14px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:14px;display:grid;place-items:center;background:var(--glass);border:1px solid var(--glass-bd);color:var(--mu);font-size:16px}
+          +.lv .b{border-radius:14px;background:linear-gradient(145deg,#6b9bff,#2457e6);box-shadow:0 0 16px rgba(60,110,255,.45),inset 0 1px 2px rgba(255,255,255,.5)}
+          +.lv.lock .b{background:var(--glass);box-shadow:none;color:var(--mu);border:1px solid var(--glass-bd)}.lv.done .b{background:linear-gradient(145deg,#4ade80,#15803d);box-shadow:0 0 14px rgba(74,222,128,.4)}
+          +.bar{background:var(--glass-bd);height:10px}.bar i{background:linear-gradient(90deg,#8db3ff,#2457e6);box-shadow:0 0 10px rgba(60,110,255,.6)}
+          +button:not(.g):not(.fi-tab):not(.fa-row):not(.fh-tile):not(.fh-search):not(.fh-live):not(.fh-acc):not([role="tab"]){background:linear-gradient(180deg,#5b8dff,#2457e6);box-shadow:0 4px 16px rgba(36,87,230,.38),inset 0 1px 1px rgba(255,255,255,.35);border-radius:14px;min-height:44px}
+          +button.g{background:var(--glass);border-color:var(--glass-bd);border-radius:14px;min-height:44px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+          +.inp,.fi-input,#app textarea,#app select,#app input:not([type=checkbox]):not([type=radio]):not([type=file]){background:var(--glass);color:var(--tx);border:1px solid var(--glass-bd);border-radius:14px}
+          +.tabs{background:var(--glass);border:1px solid var(--glass-bd);border-radius:16px;padding:4px;gap:4px}.tabs button{border-radius:12px;border:0}.tabs button.g{background:transparent;box-shadow:none}
+          +.opt{background:var(--glass);border-color:var(--glass-bd);border-radius:14px;min-height:48px}
+          +#stg{border-radius:20px!important;border:1px solid var(--glass-bd);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+          +.fa-msg{border-radius:20px;max-width:92%}
+          +.fa-msg-user{margin-left:auto!important;background:linear-gradient(135deg,rgba(75,131,255,.45),rgba(36,87,230,.3));border-color:rgba(120,160,255,.45)}
+          +.fa-msg-ai{margin-right:auto!important}
+          +.fa-msg b{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
+          +#app textarea.inp,#app .fi-input,#app select.inp,#app input.inp{display:block;width:100%;margin:6px 0 10px;padding:12px}
+          +#app .card>label{display:block;margin-top:6px}
+          +#app>.top2 #tacc,#app>.top2 #tinst{display:none}#app>.top2:not(:has(button:not(#tacc):not(#tinst))){display:none}
+          +#app .fi-hero{padding:12px 16px;border-radius:18px;margin:8px 0}#app .fi-hero h1{font-size:20px;margin:2px 0}#app .fi-hero p,#app .fi-wrap>.fi-note,#app .fi-wrap>.fi-source{display:none}
+          +#app .fi-grid{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;margin:8px 0;scrollbar-width:none}#app .fi-grid::-webkit-scrollbar{display:none}
+          +#app .fi-tab{flex:0 0 auto;width:auto;min-width:104px;min-height:56px;padding:8px 12px;border-radius:16px;background:var(--glass);border:1px solid var(--glass-bd);text-align:left}
+          +#app .fi-tab .fi-muted{display:none}#app .fi-tab.active{border:2px solid var(--ac);box-shadow:0 0 14px rgba(60,110,255,.4)}
+          +#app .fi-panel,#app .fi-result{border-radius:18px;border-color:var(--glass-bd)}
+           #faSheet{position:fixed;inset:0;z-index:8900;background:var(--bg);overflow:auto;padding:max(16px,env(safe-area-inset-top)) 16px 120px}
+           #faSheet .fs-in{max-width:520px;margin:0 auto;display:grid;gap:10px}
+           #faSheet h1{margin:4px 0}
+          @@ -169,28 +199,55 @@ function homeBlock() {
+             const chips = document.createElement("div"); chips.className = "fh-chips";
+             const chip = (t, fn) => chips.appendChild(mkBtn("", t, fn));
+             chip("🃏 Flashcards", () => clickId("hf"));
+          -  chip("🗣️ Speaking", () => clickId("hs"));
+          +  chip("👥 Classes", () => setTab("classes"));
+             chip("🧭 All features", () => clickId("hhub"));
+             root.appendChild(chips);
+             return root;
+           }
+ 
+          +function groupOf(el) {
+          +  if (el.id === "faHomeNew" || el.id === "faSecHead") return "";
+          +  if (el.matches(".top,.top2")) return "top";
+          +  if (el.matches("h1")) return "intro";
+          +  if (el.matches(".lv")) return "levels";
+          +  if (el.querySelector("#rs") || /version/.test(el.textContent || "") && el.matches("p")) return "footer";
+          +  if (el.querySelector("#hf,#hm,#hv,#hg")) return "study";
+          +  if (el.querySelector("#hs")) return "speak";
+          +  if (el.querySelector("#gsi,#jc,[data-room],[data-k],[data-lj]")) return "classes";
+          +  if (el.querySelector("#tinst2,#tinst") || /Sound check|Install on your home/.test(el.textContent || "") && !el.querySelector("#hfrenchint,#htutor,#hhub,#hlive")) return "tools";
+          +  if (el.querySelector("#hfrenchint")) return "fi";
+          +  if (el.querySelector("#htutor,#hdict")) return "tutor";
+          +  if (el.querySelector("#hhub,#hlive")) return "hub";
+          +  if (el.querySelector(".bar") && /levels completed/.test(el.textContent || "")) return "progress";
+          +  if (el.matches(".mu,.muted")) return "intro";
+          +  return "";
+          +}
+           function sync() {
+             const a = $app(); if (!a) return;
+             const screen = whichScreen();
+             const live = byId("faLive");
+             document.body.classList.toggle("fa-has-bar", !!screen && !live);
+             if (byId("hfrenchint")) {
+          +    for (const el of a.children) { const g = groupOf(el); if (g) el.dataset.grp = g; }
+          +    byId("faSecHead")?.remove();
+               if (want === "home") {
+                 if (!byId("faHomeNew")) a.prepend(homeBlock());
+                 a.dataset.sec = "home";
+          -    } else { byId("faHomeNew")?.remove(); a.removeAttribute("data-sec"); }
+          +    } else {
+          +      byId("faHomeNew")?.remove();
+          +      if (want === "all") a.removeAttribute("data-sec");
+          +      else {
+          +        a.dataset.sec = want;
+          +        const h = document.createElement("div"); h.id = "faSecHead"; h.innerHTML = "<h2></h2><p class=\"mu\"></p>";
+          +        h.querySelector("h2").textContent = SECS[want][0]; h.querySelector("p").textContent = SECS[want][1]; a.prepend(h);
+          +      }
+          +    }
+             } else { a.removeAttribute("data-sec"); }
+             const bar = byId("faBar");
+             if (bar) bar.querySelectorAll("button[data-tab]").forEach(b => { if (b.dataset.tab === screen) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+           }
+           function setTab(t) {
+          -  want = t === "learn" ? "learn" : "home";
+          +  want = SECS[t] || t === "all" ? t : "home";
+             closeSheet();
+             if (byId("hfrenchint")) { sync(); window.scrollTo(0, 0); } else onHome(() => { sync(); window.scrollTo(0, 0); });
+           }
+          @@ -208,7 +265,9 @@ function renderSheet() {
+             seg.appendChild(mkBtn("", "☀️ White", () => setTheme("white"), { "aria-pressed": String(t === "white"), id: "faThemeWhite" }));
+             card.appendChild(seg); inner.appendChild(card);
+             const row = (e, label, fn, id) => inner.appendChild(mkBtn("fa-row", `<span>${e}</span><span>${label}</span><span class="c">›</span>`, fn, id ? { id } : null));
+          +  row("👥", "Classes", () => setTab("classes"));
+             row("🧭", "All features", () => { closeSheet(); onHome(() => clickId("hhub")); });
+          +  row("🔊", "Sound check and install", () => setTab("tools"));
+             row("👤", "Account", () => { closeSheet(); onHome(() => clickId("tacc")); });
+             if (byId("tinst")) row("📲", "Install the app", () => { closeSheet(); clickId("tinst"); });
+             row("ℹ️", "About and sources", () => showAbout(), "faAboutRow");
+          diff --git a/scripts/check-ai-tools.browser.mjs b/scripts/check-ai-tools.browser.mjs
+          index f95658f..028cb57 100644
+          --- a/scripts/check-ai-tools.browser.mjs
+          +++ b/scripts/check-ai-tools.browser.mjs
+          @@ -22,38 +22,39 @@ for (const vp of [{ n: "phone-360", w: 360, h: 740 }, { n: "desktop", w: 1280, h
+             await page.locator("#lgo").click();
+             await page.locator("#faHomeNew").waitFor();
+             // Signed out: no AI box in French Intelligence.
+          -  await page.evaluate(() => window.FAShell.tab("learn"));
+          +  await page.evaluate(() => window.FAShell.tab("all"));
+             await page.locator("#hfrenchint").click();
+             await page.locator('[data-fitab="ask"]').click();
+             await page.waitForTimeout(300);
+          -  check(await page.locator("#faAiBox").count() === 0, vp.n + " signed out: no AI box (the local tool is unchanged)");
+          +  check(await page.locator("#faAiGo").count() === 0 && await page.locator("#fiAsk").count() === 1, vp.n + " signed out: the local tool is unchanged");
+             check(await page.locator('[data-fitab="translate"]').count() === 0, vp.n + " the old Translate tab is gone from French Intelligence");
+             check(await page.locator("[data-fitab]").count() === 5, vp.n + " French Intelligence has five tabs");
+             // Sign in (fake) and re-open.
+             await page.evaluate(() => { AUTH = { user: { id: "u1" }, access_token: "t" }; });
+             await page.locator('[data-fitab="verbs"]').click();
+             await page.locator('[data-fitab="ask"]').click();
+          -  await page.locator("#faAiBox").waitFor({ timeout: 5000 });
+          +  await page.locator("#faAiGo").waitFor({ timeout: 5000 });
+             await page.locator("#fiInput").fill("Why do we say j'ai vingt ans?");
+             await page.locator("#faAiGo").click();
+             await page.locator("#faAiOut").getByText(/Résultat/).waitFor({ timeout: 5000 });
+             check(prompts.some(p => /Why do we say/.test(p.text || "") && p.mode === "chat"), vp.n + " Ask sends the question to the tutor service");
+             await page.locator('[data-fitab="verbs"]').click();
+          -  await page.locator("#faAiBox").waitFor();
+          -  await page.locator("#fiVerb").fill("aller"); await page.locator("#fiTense").selectOption("futur");
+          +  await page.locator("#faAiGo").waitFor();
+          +  await page.locator("#fiVerb").fill("aller"); await page.locator("#fiTense").selectOption("futur simple");
+             await page.locator("#faAiGo").click();
+             await page.locator("#faAiOut").getByText(/Résultat/).waitFor();
+          -  check(prompts.some(p => /Conjugate the French verb "aller" in the futur/.test(p.text || "")), vp.n + " Conjugate sends the verb and the chosen tense");
+          +  check(prompts.some(p => /Conjugate the French verb "aller" in the futur simple/.test(p.text || "")), vp.n + " Conjugate sends the verb and the chosen tense");
+             await page.locator('[data-fitab="correct"]').click();
+          -  await page.locator("#faAiBox").waitFor();
+          +  await page.locator("#faAiGo").waitFor();
+             await page.locator("#fiInput").fill("Je suis 20 ans");
+             await page.locator("#faAiGo").click();
+             await page.locator("#faAiOut").getByText(/Résultat/).waitFor();
+             check(prompts.some(p => /Je suis 20 ans/.test(p.text || "") && /Check it/.test(p.text || "")), vp.n + " Writing check sends the text");
+          -  check(await page.locator("#faAiBox").count() === 1, vp.n + " only one AI box per tab");
+          -  await page.locator("#faAiGo").evaluate(b => b.click());
+          +  check(await page.locator("#faAiGo").count() === 1 && await page.locator("#fiCheck").count() === 0, vp.n + " signed in: AI-only tab, the old local button is gone");
+          +  await page.locator("#faAiOut").getByText(/Résultat/).waitFor();
+          +  check(!(await page.locator("#app").innerText()).match(/not built in|not in the local|local phrasebook/i), vp.n + " no \"not built in\" messages when signed in");
+             await page.locator('[data-fitab="grammar"]').click(); await page.waitForTimeout(200);
+          -  check(await page.locator("#faAiBox").count() === 0, vp.n + " no AI box on the grammar tab");
+          +  check(await page.locator("#faAiGo").count() === 0, vp.n + " no AI form on the grammar tab");
+             // Translation screen.
+             await page.evaluate(() => { view = "dict"; render(); });
+             await page.locator("#faDictInput").waitFor();
+          diff --git a/scripts/check-app-hub.browser.mjs b/scripts/check-app-hub.browser.mjs
+          index 80bd92d..bf589e8 100644
+          --- a/scripts/check-app-hub.browser.mjs
+          +++ b/scripts/check-app-hub.browser.mjs
+          @@ -9,7 +9,7 @@ async function home(page) {
+             await page.goto(base, { waitUntil: "networkidle" });
+             await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup, { timeout: 20000 });
+             if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+          -  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+          +  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("all"));
+             await page.locator("#hhub").waitFor({ timeout: 10000 });
+           }
+           for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360, h: 800 }]) {
+          diff --git a/scripts/check-dictionary-builtin-french.browser.mjs b/scripts/check-dictionary-builtin-french.browser.mjs
+          index cdcc325..0f1bbf3 100644
+          --- a/scripts/check-dictionary-builtin-french.browser.mjs
+          +++ b/scripts/check-dictionary-builtin-french.browser.mjs
+          @@ -12,7 +12,7 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360,
+             await page.goto(base, { waitUntil: "networkidle" });
+             await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup, { timeout: 20000 });
+             if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+          -  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+          +  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("all"));
+             await page.locator("#hfrenchint").first().click();
+             await page.locator('[data-fitab="dict"]').click();
+             await page.locator("#fiWord").waitFor({ state: "visible" });
+          diff --git a/scripts/check-dictionary-e1.browser.mjs b/scripts/check-dictionary-e1.browser.mjs
+          index 05f05a6..f51b9bc 100644
+          --- a/scripts/check-dictionary-e1.browser.mjs
+          +++ b/scripts/check-dictionary-e1.browser.mjs
+          @@ -19,7 +19,7 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360,
+             await page.goto(base, { waitUntil: "networkidle" });
+             await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup, { timeout: 20000 });
+             if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+          -  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+          +  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("all"));
+             await page.locator("#hfrenchint").first().click();
+             await page.locator('[data-fitab="dict"]').click();
+             await page.locator("#fiWord").waitFor({ state: "visible" });
+          diff --git a/scripts/check-dictionary-phrases.browser.mjs b/scripts/check-dictionary-phrases.browser.mjs
+          index 39b1381..fd53a32 100644
+          --- a/scripts/check-dictionary-phrases.browser.mjs
+          +++ b/scripts/check-dictionary-phrases.browser.mjs
+          @@ -13,7 +13,7 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360,
+             await page.goto(base, { waitUntil: "networkidle" });
+             await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup, { timeout: 20000 });
+             if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+          -  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+          +  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("all"));
+             await page.locator("#hfrenchint").first().click();
+             await page.locator('[data-fitab="dict"]').click();
+             await page.locator("#fiWord").waitFor({ state: "visible" });
+          diff --git a/scripts/check-dictionary-practice.browser.mjs b/scripts/check-dictionary-practice.browser.mjs
+          index e946256..5ed6672 100644
+          --- a/scripts/check-dictionary-practice.browser.mjs
+          +++ b/scripts/check-dictionary-practice.browser.mjs
+          @@ -10,7 +10,7 @@ async function openDictionary(page) {
+             await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup && typeof window.say === "function", { timeout: 20000 });
+             await page.evaluate(() => { window.__said = []; window.say = (t, r) => window.__said.push([t, r]); });
+             if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+          -  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+          +  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("all"));
+             await page.locator("#hfrenchint").first().click();
+             await page.locator('[data-fitab="dict"]').click();
+             await page.locator(".fi-practice summary").waitFor({ timeout: 10000 });
+          diff --git a/scripts/check-dictionary-pronunciation.browser.mjs b/scripts/check-dictionary-pronunciation.browser.mjs
+          index 7a1ad3f..39e1b9f 100644
+          --- a/scripts/check-dictionary-pronunciation.browser.mjs
+          +++ b/scripts/check-dictionary-pronunciation.browser.mjs
+          @@ -13,7 +13,7 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360,
+             await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup && typeof window.say === "function", { timeout: 20000 });
+             await page.evaluate(() => { window.__said = []; window.say = (t, r) => window.__said.push([t, r]); });
+             if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+          -  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+          +  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("all"));
+             await page.locator("#hfrenchint").first().click();
+             await page.locator('[data-fitab="dict"]').click();
+             await page.locator("#fiWord").waitFor({ state: "visible" });
+          diff --git a/scripts/check-dictionary-stage-a.browser.mjs b/scripts/check-dictionary-stage-a.browser.mjs
+          index a7e4e42..a607e50 100644
+          --- a/scripts/check-dictionary-stage-a.browser.mjs
+          +++ b/scripts/check-dictionary-stage-a.browser.mjs
+          @@ -23,7 +23,7 @@ try{
+               await page.goto(baseURL,{waitUntil:"networkidle",timeout:30000});
+               await page.waitForFunction(()=>!!window.FrenchIntelligenceCore?.lookup,{timeout:20000});
+               if(await page.locator("#hfrenchint").count()===0)await page.locator("#lgo").click();
+          -    await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+          +    await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("all"));
+               await page.locator("#hfrenchint").first().click();
+               await page.locator('[data-fitab="dict"]').click();
+               await page.locator("#fiWord").waitFor({state:"visible",timeout:15000});
+          @@ -95,7 +95,7 @@ try{
+                 await page.reload({waitUntil:"domcontentloaded",timeout:30000});
+                 await page.waitForFunction(()=>!!window.FrenchIntelligenceCore?.lookup,{timeout:20000});
+                 if(await page.locator("#hfrenchint").count()===0)await page.locator("#lgo").click();
+          -      await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+          +      await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("all"));
+                 await page.locator("#hfrenchint").first().click();
+                 await page.locator('[data-fitab="dict"]').click();
+                 await page.locator("#fiWord").waitFor({state:"visible"});
+          diff --git a/scripts/check-french-intelligence.browser.mjs b/scripts/check-french-intelligence.browser.mjs
+          index 413766e..a99ad28 100644
+          --- a/scripts/check-french-intelligence.browser.mjs
+          +++ b/scripts/check-french-intelligence.browser.mjs
+          @@ -111,7 +111,7 @@ try {
+               if (await page.locator("#hfrenchint").count() === 0) {
+                 await page.locator("#lgo").click();
+               }
+          -    await page.waitForFunction(() => document.getElementById("hfrenchint")); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+          +    await page.waitForFunction(() => document.getElementById("hfrenchint")); await page.evaluate(() => window.FAShell && window.FAShell.tab("all"));
+               await page.locator("#hfrenchint").first().click();
+               await page.getByRole("heading", { name: /French Intelligence/ }).waitFor();
+               await page.waitForFunction(() => {
+          @@ -265,7 +265,7 @@ try {
+               }
+ 
+               await page.locator("#fiHome").click();
+          -    await page.waitForFunction(() => document.getElementById("hfrenchint")); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+          +    await page.waitForFunction(() => document.getElementById("hfrenchint")); await page.evaluate(() => window.FAShell && window.FAShell.tab("all"));
+               await page.locator("#hfrenchint").first().waitFor({ state: "visible" });
+               assert.equal(await page.locator("#hfrenchint").count(), 1, "Home screen must render exactly one French Intelligence entry point");
+ 
+          @@ -327,7 +327,7 @@ try {
+             }, { expectedCacheVersion: swCacheVersion, requiredPaths: requiredPrecachePaths });
+             if (await offlinePage.locator("#lgo").count()) await offlinePage.locator("#lgo").click();
+             if (await offlinePage.locator("#hfrenchint").count() === 0) throw new Error("Could not enter home before offline test");
+          -  await offlinePage.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+          +  await offlinePage.evaluate(() => window.FAShell && window.FAShell.tab("all"));
+             await offlinePage.locator("#hfrenchint").first().click();
+             await offlinePage.getByRole("heading", { name: /French Intelligence/ }).waitFor();
+             await offlinePage.locator('[data-fitab="dict"]').click();
+          @@ -343,9 +343,9 @@ try {
+             await offlinePage.locator("#fiRules").getByText(/Negation/i).first().waitFor();
+             await offlineContext.setOffline(true);
+             await offlinePage.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
+          -  await offlinePage.waitForFunction(() => document.getElementById("hfrenchint")); await offlinePage.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+          +  await offlinePage.waitForFunction(() => document.getElementById("hfrenchint")); await offlinePage.evaluate(() => window.FAShell && window.FAShell.tab("all"));
+             await offlinePage.locator("#hfrenchint").first().waitFor({ state: "visible", timeout: 15000 });
+          -  await offlinePage.waitForFunction(() => document.getElementById("hfrenchint")); await offlinePage.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+          +  await offlinePage.waitForFunction(() => document.getElementById("hfrenchint")); await offlinePage.evaluate(() => window.FAShell && window.FAShell.tab("all"));
+             await offlinePage.locator("#hfrenchint").first().click();
+             await offlinePage.getByRole("heading", { name: /French Intelligence/ }).waitFor();
+             await offlinePage.locator('[data-fitab="dict"]').click();
+          diff --git a/scripts/check-tutor-live.browser.mjs b/scripts/check-tutor-live.browser.mjs
+          index 74aee71..ff7942a 100644
+          --- a/scripts/check-tutor-live.browser.mjs
+          +++ b/scripts/check-tutor-live.browser.mjs
+          @@ -11,7 +11,7 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360,
+             await page.goto(base, { waitUntil: "networkidle" });
+             await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup, { timeout: 20000 });
+             if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+          -  await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+          +  await page.evaluate(() => window.FAShell && window.FAShell.tab("all"));
+             await page.locator("#hlive").waitFor({ timeout: 10000 });
+             check(await page.locator("#hlive").count() === 1, vp.n + " Home has one Académie live button");
+             check(await page.evaluate(() => typeof window.FAOpenLiveTutor === "function" && typeof window.FALiveVoice?.start === "function"), vp.n + " the room and the voice engine are both loaded");
+          diff --git a/scripts/check-tutor-live.mjs b/scripts/check-tutor-live.mjs
+          index c7bcf77..00af557 100644
+          --- a/scripts/check-tutor-live.mjs
+          +++ b/scripts/check-tutor-live.mjs
+          @@ -12,7 +12,7 @@ check(core.filter(x => x === "/features/ui-shell.mjs").length === 1, "sw.js cach
+           check(readFileSync("index.html", "utf8").includes('src="/features/ui-shell.mjs"') && /fa_theme/.test(readFileSync("index.html", "utf8")), "index.html loads the UI shell and sets the saved theme before painting");
+           check(core.includes("/features/live-voice.js"), "sw.js still caches the voice engine");
+           check(new Set(core).size === core.length, "sw.js CORE has no duplicate entries");
+          -check(Number(sw.match(/const V="fa-v(\d+)"/)[1]) >= 58, "sw.js version was bumped");
+          +check(Number(sw.match(/const V="fa-v(\d+)"/)[1]) >= 59, "sw.js version was bumped");
+           check(readFileSync("index.html", "utf8").includes('src="/features/tutor-live.mjs"'), "index.html loads the live room");
+           check(lv.includes("window.FALiveVoice") && lv.includes("fa-live-state"), "the voice engine exposes start, stop and state events");
+           check(/function mount\(\) \{[^}]*return;/.test(lv), "the engine no longer adds its own panel to the tutor page");
+          @@ -25,5 +25,7 @@ check(!/faDictMode|Dictionary lookup|Sources: Wiktionnaire|faDictSourceLinks\(\)
+           check(/<h1>🌐 Translation<\/h1>/.test(ai), "the AI screen is titled Translation");
+           check(readFileSync("features/ai-tools.mjs","utf8").includes("FATutorAI") && ai.includes("window.FATutorAI") && sw.includes("/features/ai-tools.mjs") && readFileSync("index.html","utf8").includes("/features/ai-tools.mjs"), "AI help for French Intelligence is wired in (module, bridge, cache, page)");
+           check(!/data-fitab="translate"|\["translate","/.test(readFileSync("features/french-intelligence-compat.mjs","utf8")), "French Intelligence no longer has its own Translate tab");
+          +check(ai.includes("fa-msg-user") && ai.includes("fa-msg-ai"), "tutor chat messages carry bubble classes");
+          +check(readFileSync("features/ai-tools.mjs","utf8").includes("AI-only") && !/not built in/i.test(readFileSync("features/ai-tools.mjs","utf8")), "Ask, Conjugate and Writing check are AI-only when signed in");
+           check(!/Léo/.test(room + lv + ai), "the bot is called Académie everywhere");
+           process.exit(failed ? 1 : 0);
+          diff --git a/scripts/check-ui-shell.browser.mjs b/scripts/check-ui-shell.browser.mjs
+          index 016b9ca..79d7ae7 100644
+          --- a/scripts/check-ui-shell.browser.mjs
+          +++ b/scripts/check-ui-shell.browser.mjs
+          @@ -31,8 +31,17 @@ for (const vp of [{ n: "phone-360", w: 360, h: 740 }, { n: "desktop", w: 1280, h
+             check(h <= vp.h * 2.6, vp.n + " Home stays compact (" + h + "px)");
+             if (shots) { await page.screenshot({ path: shots + "/home-" + vp.n + ".png" }); await page.screenshot({ path: shots + "/home-full-" + vp.n + ".png", fullPage: true }); }
+             await page.locator('#faBar [data-tab="learn"]').click();
+          -  await page.locator("#hfrenchint").waitFor({ state: "visible" });
+          -  check(await page.locator("#faHomeNew").count() === 0, vp.n + " Learn tab shows the levels");
+          +  await page.locator(".lv").first().waitFor({ state: "visible" });
+          +  check(await page.locator("#faHomeNew").count() === 0 && await page.locator(".lv:visible").count() === 6, vp.n + " Learn tab shows the six levels");
+          +  check(!(await page.locator("#hfrenchint").isVisible()) && !(await page.locator("#htutor").isVisible()), vp.n + " Learn tab hides the other cards (no long scrolling)");
+          +  check(await page.locator("#faSecHead").innerText().then(t => /Learn/.test(t)), vp.n + " Learn has its own heading");
+          +  const lh = await page.evaluate(() => document.documentElement.scrollHeight);
+          +  check(lh <= 1500, vp.n + " Learn is compact (" + lh + "px)");
+          +  await page.evaluate(() => window.FAShell.tab("classes"));
+          +  check(await page.locator("#gsi, #jc").first().isVisible() && !(await page.locator(".lv").first().isVisible()), vp.n + " Classes shows only the class cards");
+          +  await page.evaluate(() => window.FAShell.tab("tools"));
+          +  check((await page.locator("#app").innerText()).match(/Sound check/i) !== null && !(await page.locator(".lv").first().isVisible()), vp.n + " Sound check and install has its own screen");
+          +  await page.locator('#faBar [data-tab="learn"]').click();
+             await page.locator('#faBar [data-tab="home"]').click();
+             await page.locator("#faHomeNew").waitFor();
+             check(true, vp.n + " Home tab returns to the compartments");
+          diff --git a/sw.js b/sw.js
+          index ce314d5..c6fb5bf 100644
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,4 +1,4 @@
+          -const V="fa-v58",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+          +const V="fa-v59",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+           self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
+           self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&k!==AUD).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+           async function ranged(req,res){const h=req.headers.get("range");if(!h)return res;const b=await res.arrayBuffer(),m=/bytes=(\d+)-(\d*)/.exec(h);if(!m)return res;const s=+m[1],e=m[2]?Math.min(+m[2],b.byteLength-1):b.byteLength-1;
+          UI1_PATCH_EOF
+          git apply --check /tmp/ui1.patch
+          git apply --index /tmp/ui1.patch
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | wc -l)" -eq 16
+          cp features/ui-shell.mjs /tmp/x.mjs; node --check /tmp/x.mjs
+          cp features/ai-tools.mjs /tmp/x.mjs; node --check /tmp/x.mjs; node --check features/ai-classroom.js
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-tutor-live.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node scripts/check-french-intelligence-core.mjs
+          node scripts/check-golden-v4.mjs
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Generate isolated test runtime configuration
+        env:
+          FA_SUPABASE_URL: https://ci-placeholder.supabase.co
+          FA_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+        run: node scripts/build-runtime-config.mjs
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173 BASE_URL=http://127.0.0.1:4173
+          for s in check-ai-tools.browser check-ui-shell.browser check-tutor-live-engine.browser check-tutor-live.browser check-live-voice-browser check-app-hub.browser check-tutor-retry-browser check-dictionary-stage-a.browser check-french-intelligence.browser check-french-intelligence.ui-parity check-tutor-renderer check-dictionary-practice.browser check-dictionary-phrases.browser check-dictionary-pronunciation.browser check-dictionary-e1.browser check-dictionary-builtin-french.browser; do
+            echo "== $s"; node scripts/$s.mjs
+          done
+
+      - name: Commit and push to the same preview branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'App: restyle Learn, Classes and tutor chat; Ask, Conjugate and Writing check are AI-only (generated)'
+          git push origin HEAD:refs/heads/feat/academie-gemini-live
