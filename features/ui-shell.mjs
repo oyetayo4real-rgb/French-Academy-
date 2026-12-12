@@ -1,0 +1,192 @@
+// UI shell: Classic (navy) / White theme, floating glass tab bar, compartment Home, More sheet.
+// It sits on top of the existing screens and only clicks their existing buttons, so no screen logic is duplicated.
+const $app = () => document.getElementById("app");
+const byId = id => document.getElementById(id);
+const KEY = "fa_theme";
+let want = "home";           // which part of Home is showing: "home" (compartments) or "learn" (the levels)
+let sheet = null;
+
+function savedTheme() { try { return localStorage.getItem(KEY) === "white" ? "white" : "classic"; } catch { return "classic"; } }
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t === "white" ? "light" : "dark";
+  document.documentElement.dataset.faTheme = t;
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute("content", t === "white" ? "#eef2fb" : "#10141c");
+}
+function setTheme(t) { try { localStorage.setItem(KEY, t); } catch {} applyTheme(t); renderSheet(); }
+
+const CSS = `
+:root{--glass:rgba(255,255,255,.06);--glass-bd:rgba(255,255,255,.13);--glow1:rgba(60,110,255,.30);--glow2:rgba(124,92,255,.18);--bar:rgba(20,26,42,.72)}
+:root[data-fa-theme="white"]{--bg:#eef2fb;--tx:#14203b;--mu:#5b6785;--ac:#2457e6;--bd:rgba(20,32,59,.12);--card:#fff;--glass:rgba(255,255,255,.74);--glass-bd:rgba(255,255,255,.9);--glow1:rgba(80,130,255,.22);--glow2:rgba(160,120,255,.14);--bar:rgba(255,255,255,.82)}
+body{background:radial-gradient(520px 380px at 92% -4%,var(--glow1),transparent 70%),radial-gradient(460px 360px at -12% 24%,var(--glow2),transparent 70%),var(--bg) fixed}
+.card{background:var(--glass);border-color:var(--glass-bd);-webkit-backdrop-filter:blur(14px) saturate(1.25);backdrop-filter:blur(14px) saturate(1.25)}
+body.fa-has-bar{padding-bottom:112px}
+#lexique-credits{display:none}
+#lexique-credits.fa-open{display:block;margin:12px 0!important;width:auto!important;max-width:none!important}
+#app[data-sec="home"]>*:not(#faHomeNew){display:none!important}
+#faHomeNew{display:grid;gap:10px;margin-top:6px}
+#faHomeNew .fh-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#faHomeNew .fh-hi{font:700 22px Georgia,serif;margin:0}
+#faHomeNew .fh-acc{width:44px;height:44px;border-radius:22px;padding:0;background:var(--glass);color:var(--tx);border:1px solid var(--glass-bd);font-size:18px}
+#faHomeNew .fh-search{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;text-align:left;background:var(--glass);color:var(--mu);border:1px solid var(--glass-bd);border-radius:16px;padding:0 16px}
+#faHomeNew .fh-hero{border-radius:20px;padding:14px 16px;border:1px solid var(--glass-bd);background:linear-gradient(135deg,rgba(36,87,230,.55),rgba(80,60,200,.35)),var(--glass);color:#fff;position:relative;overflow:hidden}
+#faHomeNew .fh-hero b{font-size:18px}
+#faHomeNew .fh-hero .fh-bar{height:8px;border-radius:6px;background:rgba(255,255,255,.22);margin:8px 0 10px;overflow:hidden}
+#faHomeNew .fh-hero .fh-bar i{display:block;height:100%;background:#fff;border-radius:6px}
+#faHomeNew .fh-hero button{background:#fff;color:#1b3fae;min-height:44px;font-weight:600}
+#faHomeNew .fh-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}#faHomeNew .fh-chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#faHomeNew .fh-chips button{min-height:48px;padding:6px;font-size:13px;background:var(--glass);color:var(--tx);border:1px solid var(--glass-bd);border-radius:14px}
+#faHomeNew .fh-tile{min-height:70px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;text-align:left;background:var(--glass);color:var(--tx);border:1px solid var(--glass-bd);border-radius:18px;padding:14px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+#faHomeNew .fh-tile .e{font-size:26px}
+#faHomeNew .fh-tile small{color:var(--mu)}
+#faHomeNew .fh-live{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;text-align:left;border-radius:18px;padding:12px 14px;color:var(--tx);background:var(--glass);border:1px solid rgba(60,110,255,.55);box-shadow:0 0 22px rgba(60,110,255,.28)}
+.fa-row{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;text-align:left;background:var(--glass);color:var(--tx);border:1px solid var(--glass-bd);border-radius:14px;padding:0 14px;margin:0}
+.fa-row .c{margin-left:auto;width:26px;height:26px;border-radius:13px;display:grid;place-items:center;background:var(--glass);border:1px solid var(--glass-bd);color:var(--mu);font-size:13px}
+#faBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));width:min(520px,calc(100% - 24px));height:64px;z-index:9000;display:none;align-items:center;justify-content:space-around;border-radius:32px;background:var(--bar);border:1px solid var(--glass-bd);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+body.fa-has-bar #faBar{display:flex}
+#faBar button{background:transparent;color:var(--mu);border:0;border-radius:20px;min-width:52px;min-height:48px;padding:4px 6px;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px}
+#faBar button .e{font-size:20px;line-height:1}
+#faBar button[aria-current="page"]{color:var(--ac)}
+#faBar button.fa-orb{width:64px;height:64px;min-width:64px;margin-top:-26px;border-radius:32px;color:#fff;border:2px solid rgba(255,255,255,.45);background:radial-gradient(circle at 35% 28%,#c3d6ff,#2457e6 66%);box-shadow:0 0 28px rgba(60,110,255,.9),inset 0 1px 3px rgba(255,255,255,.7)}
+#faBar button.fa-orb .e{font-size:26px}
+#faSheet{position:fixed;inset:0;z-index:8900;background:var(--bg);overflow:auto;padding:max(16px,env(safe-area-inset-top)) 16px 120px}
+#faSheet .fs-in{max-width:520px;margin:0 auto;display:grid;gap:10px}
+#faSheet h1{margin:4px 0}
+#faSheet .fs-seg{display:flex;gap:8px}
+#faSheet .fs-seg button{flex:1;min-height:48px;background:var(--glass);color:var(--tx);border:1px solid var(--glass-bd);border-radius:14px}
+#faSheet .fs-seg button[aria-pressed="true"]{border-color:var(--ac);box-shadow:0 0 0 2px var(--ac) inset}
+`;
+
+function mkBtn(cls, html, onclick, attrs) {
+  const b = document.createElement("button"); b.type = "button"; if (cls) b.className = cls; b.innerHTML = html;
+  if (onclick) b.addEventListener("click", onclick);
+  if (attrs) for (const k in attrs) b.setAttribute(k, attrs[k]);
+  return b;
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function clickId(id) { const n = byId(id); if (n) { n.click(); return true; } return false; }
+function onHome(cb) {
+  if (byId("hfrenchint")) return cb();
+  if (!clickId("faHome")) return;               // other screens have a back-to-Home button
+  let tries = 0; const t = setInterval(() => { if (byId("hfrenchint") || ++tries > 40) { clearInterval(t); if (byId("hfrenchint")) cb(); } }, 50);
+}
+function openFeature(name) { const f = window[name]; if (typeof f === "function") f(); }
+
+function whichScreen() {
+  const a = $app(); if (!a) return "";
+  if (byId("hfrenchint")) return want;
+  if (byId("faHome")) { const h = (a.querySelector("h1")?.textContent || "").toLowerCase(); return /dictionary|reference|translat/.test(h) ? "dict" : "tutor"; }
+  return "";
+}
+
+function homeBlock() {
+  const a = $app();
+  const nameEl = a.querySelector(".top b");
+  const name = nameEl ? nameEl.textContent.trim() : "";
+  let done = 0, total = 6, streak = 0;
+  for (const c of a.querySelectorAll(".card b")) { const m = /(\d+)\s*\/\s*(\d+)\s*levels/.exec(c.textContent); if (m) { done = +m[1]; total = +m[2]; const s = /(\d+)-day streak/.exec(c.parentElement.textContent); if (s) streak = +s[1]; break; } }
+  const root = document.createElement("section"); root.id = "faHomeNew"; root.setAttribute("aria-label", "Home");
+  root.innerHTML =
+    `<div class="fh-top"><h2 class="fh-hi">Bonjour${name ? ", " + esc(name) : ""} 👋</h2></div>`;
+  const acc = mkBtn("fh-acc", "👤", () => clickId("tacc"), { "aria-label": "Account" });
+  root.querySelector(".fh-top").appendChild(acc);
+  root.appendChild(mkBtn("fh-search", "🔎 <span>Search a French word…</span>", () => openFeature("FAOpenDictionary"), { "aria-label": "Search the dictionary" }));
+  const hero = document.createElement("div"); hero.className = "fh-hero";
+  hero.innerHTML = `<b>${done} / ${total} levels</b> <span style="opacity:.9;font-size:14px">· 🔥 ${streak}-day streak</span><div class="fh-bar"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></div>`;
+  hero.appendChild(mkBtn("", "Continue learning →", () => setTab("learn")));
+  root.appendChild(hero);
+  root.appendChild(mkBtn("fh-live", `<span style="font-size:28px">🎙️</span><span><b>Talk with Académie</b><br><small style="color:var(--mu)">Live voice lesson with your robot tutor</small></span>`, () => (window.FAOpenLiveTutor || window.FAOpenTutor || (() => {}))(), { id: "faHomeLive" }));
+  const grid = document.createElement("div"); grid.className = "fh-grid";
+  const tile = (e, t, s, fn) => grid.appendChild(mkBtn("fh-tile", `<span class="e">${e}</span><b>${t}</b><small>${s}</small>`, fn));
+  tile("📚", "Learn", "A1 to C2", () => setTab("learn"));
+  tile("📖", "Dictionary", "Words, phrases", () => openFeature("FAOpenDictionary"));
+  tile("🤖", "AI tutor", "Ask, get corrected", () => openFeature("FAOpenTutor"));
+  tile("🗣️", "Speaking lab", "Listen, repeat", () => clickId("hs"));
+  root.appendChild(grid);
+  const chips = document.createElement("div"); chips.className = "fh-chips";
+  const chip = (t, fn) => chips.appendChild(mkBtn("", t, fn));
+  chip("🃏 Flashcards", () => clickId("hf"));
+  chip("❌ Mistakes", () => clickId("hm"));
+  chip("🧭 All features", () => clickId("hhub"));
+  root.appendChild(chips);
+  return root;
+}
+
+function sync() {
+  const a = $app(); if (!a) return;
+  const screen = whichScreen();
+  const live = byId("faLive");
+  document.body.classList.toggle("fa-has-bar", !!screen && !live);
+  if (byId("hfrenchint")) {
+    if (want === "home") {
+      if (!byId("faHomeNew")) a.prepend(homeBlock());
+      a.dataset.sec = "home";
+    } else { byId("faHomeNew")?.remove(); a.removeAttribute("data-sec"); }
+  } else { a.removeAttribute("data-sec"); }
+  const bar = byId("faBar");
+  if (bar) bar.querySelectorAll("button[data-tab]").forEach(b => { if (b.dataset.tab === screen) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+}
+function setTab(t) {
+  want = t === "learn" ? "learn" : "home";
+  closeSheet();
+  if (byId("hfrenchint")) { sync(); window.scrollTo(0, 0); } else onHome(() => { sync(); window.scrollTo(0, 0); });
+}
+
+function closeSheet() { restoreCredits(); if (sheet) { sheet.remove(); sheet = null; } }
+function restoreCredits() { const c = byId("lexique-credits"); if (c) { c.classList.remove("fa-open"); document.body.appendChild(c); } }
+function renderSheet() {
+  if (!sheet) return;
+  const t = savedTheme();
+  const inner = sheet.querySelector(".fs-in"); restoreCredits(); inner.textContent = "";
+  const h = document.createElement("h1"); h.textContent = "More"; inner.appendChild(h);
+  const card = document.createElement("div"); card.className = "card"; card.innerHTML = `<b>Appearance</b><p class="mu" style="margin:4px 0 10px">Classic keeps the navy look. White is a light theme. Your choice is remembered on this device.</p>`;
+  const seg = document.createElement("div"); seg.className = "fs-seg";
+  seg.appendChild(mkBtn("", "🌙 Classic", () => setTheme("classic"), { "aria-pressed": String(t === "classic"), id: "faThemeClassic" }));
+  seg.appendChild(mkBtn("", "☀️ White", () => setTheme("white"), { "aria-pressed": String(t === "white"), id: "faThemeWhite" }));
+  card.appendChild(seg); inner.appendChild(card);
+  const row = (e, label, fn, id) => inner.appendChild(mkBtn("fa-row", `<span>${e}</span><span>${label}</span><span class="c">›</span>`, fn, id ? { id } : null));
+  row("🧭", "All features", () => { closeSheet(); onHome(() => clickId("hhub")); });
+  row("👤", "Account", () => { closeSheet(); onHome(() => clickId("tacc")); });
+  if (byId("tinst")) row("📲", "Install the app", () => { closeSheet(); clickId("tinst"); });
+  row("ℹ️", "About and sources", () => showAbout(), "faAboutRow");
+  const x = mkBtn("", "Close", closeSheet, { id: "faSheetClose" }); x.className = "g"; x.style.minHeight = "48px"; inner.appendChild(x);
+}
+function showAbout() {
+  const inner = sheet.querySelector(".fs-in"); inner.textContent = "";
+  const h = document.createElement("h1"); h.textContent = "About and sources"; inner.appendChild(h);
+  const p = document.createElement("p"); p.className = "mu"; p.textContent = "Word data, licences and credits for the dictionary and lessons."; inner.appendChild(p);
+  const c = byId("lexique-credits"); if (c) { c.classList.add("fa-open"); inner.appendChild(c); }
+  const x = mkBtn("g", "← Back", () => renderSheet(), { id: "faAboutBack" }); x.style.minHeight = "48px"; inner.appendChild(x);
+}
+function openMore() {
+  if (sheet) { closeSheet(); return; }
+  sheet = document.createElement("div"); sheet.id = "faSheet"; sheet.setAttribute("role", "dialog"); sheet.setAttribute("aria-label", "More");
+  const inner = document.createElement("div"); inner.className = "fs-in"; sheet.appendChild(inner);
+  document.body.appendChild(sheet); renderSheet();
+}
+
+function buildBar() {
+  if (byId("faBar")) return;
+  const bar = document.createElement("nav"); bar.id = "faBar"; bar.setAttribute("aria-label", "Main");
+  const add = (tab, e, label, fn, cls) => bar.appendChild(mkBtn(cls || "", `<span class="e">${e}</span><span>${label}</span>`, fn, { "data-tab": tab, "aria-label": label }));
+  add("home", "🏠", "Home", () => setTab("home"));
+  add("learn", "📚", "Learn", () => setTab("learn"));
+  add("live", "🎙️", "Académie", () => { closeSheet(); (window.FAOpenLiveTutor || window.FAOpenTutor || (() => {}))(); }, "fa-orb");
+  add("dict", "📖", "Words", () => { closeSheet(); onHome(() => openFeature("FAOpenDictionary")); });
+  add("more", "⋯", "More", openMore);
+  document.body.appendChild(bar);
+}
+
+function init() {
+  applyTheme(savedTheme());
+  if (!byId("faShellCss")) { const s = document.createElement("style"); s.id = "faShellCss"; s.textContent = CSS; document.head.appendChild(s); }
+  buildBar();
+  const a = $app();
+  let queued = false;
+  const run = () => { queued = false; try { sync(); } catch {} };
+  const mo = new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(run); } });
+  if (a) mo.observe(a, { childList: true });
+  mo.observe(document.body, { childList: true });
+  run();
+}
+window.FAShell = { tab: t => { if (byId("hfrenchint")) setTab(t); }, theme: setTheme, openMore };
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();

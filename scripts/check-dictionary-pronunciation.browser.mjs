@@ -13,6 +13,7 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360, 
   await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup && typeof window.say === "function", { timeout: 20000 });
   await page.evaluate(() => { window.__said = []; window.say = (t, r) => window.__said.push([t, r]); });
   if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
   await page.locator("#hfrenchint").first().click();
   await page.locator('[data-fitab="dict"]').click();
   await page.locator("#fiWord").waitFor({ state: "visible" });

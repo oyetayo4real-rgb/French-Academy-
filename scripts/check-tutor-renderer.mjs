@@ -222,7 +222,7 @@ try {
   const fixture = '<main class="w">' +
     '<div id="faTutorMessages"><div class="card"><div class="fa-answer">' + oneLineHtml + mobileProductionHtml + mobileFourColumnHtml + multiLineHtml + missingSeparatorHtml + '</div>' +
     '<p class="fa-tutor-answer-note" role="note">' + noteText + '</p></div></div>' +
-    '<footer id="lexique-credits" style="box-sizing:border-box;max-width:1120px;width:calc(100% - 32px);margin:24px auto;padding:18px 20px;border:1px solid rgba(127,127,127,.28);border-radius:14px">' +
+    '<footer id="lexique-credits" class="fa-open" style="box-sizing:border-box;max-width:1120px;width:calc(100% - 32px);margin:24px auto;padding:18px 20px;border:1px solid rgba(127,127,127,.28);border-radius:14px">' +
     '<a href="https://www.lexique.org/">Lexique</a> <a href="https://creativecommons.org/licenses/by-sa/4.0/">Licence</a></footer>' +
     '<section class="card fa-dictionary-entry"><section class="fa-references-attribution"><h3>References and attribution</h3>' +
     '<a href="https://example.com/reference">Reference</a> <a href="https://example.com/attribution">Attribution</a></section>' +

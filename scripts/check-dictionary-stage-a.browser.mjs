@@ -23,6 +23,7 @@ try{
     await page.goto(baseURL,{waitUntil:"networkidle",timeout:30000});
     await page.waitForFunction(()=>!!window.FrenchIntelligenceCore?.lookup,{timeout:20000});
     if(await page.locator("#hfrenchint").count()===0)await page.locator("#lgo").click();
+    await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
     await page.locator("#hfrenchint").first().click();
     await page.locator('[data-fitab="dict"]').click();
     await page.locator("#fiWord").waitFor({state:"visible",timeout:15000});
@@ -94,6 +95,7 @@ try{
       await page.reload({waitUntil:"domcontentloaded",timeout:30000});
       await page.waitForFunction(()=>!!window.FrenchIntelligenceCore?.lookup,{timeout:20000});
       if(await page.locator("#hfrenchint").count()===0)await page.locator("#lgo").click();
+      await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
       await page.locator("#hfrenchint").first().click();
       await page.locator('[data-fitab="dict"]').click();
       await page.locator("#fiWord").waitFor({state:"visible"});
