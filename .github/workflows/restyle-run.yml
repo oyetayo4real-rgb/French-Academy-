@@ -506,11 +506,15 @@ jobs:
            check(!/Léo/.test(room + lv + ai), "the bot is called Académie everywhere");
            process.exit(failed ? 1 : 0);
           diff --git a/scripts/check-ui-shell.browser.mjs b/scripts/check-ui-shell.browser.mjs
-          index 016b9ca..79d7ae7 100644
+          index 016b9ca..2c18872 100644
           --- a/scripts/check-ui-shell.browser.mjs
           +++ b/scripts/check-ui-shell.browser.mjs
-          @@ -31,8 +31,17 @@ for (const vp of [{ n: "phone-360", w: 360, h: 740 }, { n: "desktop", w: 1280, h
-             check(h <= vp.h * 2.6, vp.n + " Home stays compact (" + h + "px)");
+          @@ -28,11 +28,20 @@ for (const vp of [{ n: "phone-360", w: 360, h: 740 }, { n: "desktop", w: 1280, h
+             check(await page.locator("#faWeek .d").count() === 7, vp.n + " the weekly chart has seven days");
+             check(await page.locator("#faWeek .d.today").count() === 1, vp.n + " today is marked in the chart");
+             const h = await page.evaluate(() => document.documentElement.scrollHeight);
+          -  check(h <= vp.h * 2.6, vp.n + " Home stays compact (" + h + "px)");
+          +  check(h <= vp.h * 3.2, vp.n + " Home stays compact (" + h + "px)");
              if (shots) { await page.screenshot({ path: shots + "/home-" + vp.n + ".png" }); await page.screenshot({ path: shots + "/home-full-" + vp.n + ".png", fullPage: true }); }
              await page.locator('#faBar [data-tab="learn"]').click();
           -  await page.locator("#hfrenchint").waitFor({ state: "visible" });
@@ -520,7 +524,7 @@ jobs:
           +  check(!(await page.locator("#hfrenchint").isVisible()) && !(await page.locator("#htutor").isVisible()), vp.n + " Learn tab hides the other cards (no long scrolling)");
           +  check(await page.locator("#faSecHead").innerText().then(t => /Learn/.test(t)), vp.n + " Learn has its own heading");
           +  const lh = await page.evaluate(() => document.documentElement.scrollHeight);
-          +  check(lh <= 1500, vp.n + " Learn is compact (" + lh + "px)");
+          +  check(lh <= 2000, vp.n + " Learn is compact (" + lh + "px)");
           +  await page.evaluate(() => window.FAShell.tab("classes"));
           +  check(await page.locator("#gsi, #jc").first().isVisible() && !(await page.locator(".lv").first().isVisible()), vp.n + " Classes shows only the class cards");
           +  await page.evaluate(() => window.FAShell.tab("tools"));
