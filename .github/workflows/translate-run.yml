@@ -1,0 +1,236 @@
+name: AI translation screen
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/translate-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  translate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/academie-gemini-live
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = "d8758a35a46f084c951e74d24f1d29587e9f6b9a" || echo "NOTE: the branch has moved on since this change was prepared"
+          cat > /tmp/ui1.patch <<'UI1_PATCH_EOF'
+          diff --git a/features/ai-classroom.js b/features/ai-classroom.js
+          index f3d9ab5..54de482 100644
+          --- a/features/ai-classroom.js
+          +++ b/features/ai-classroom.js
+          @@ -614,28 +614,25 @@
+                 section('References and attribution', sources, '', 'fa-references-attribution') +
+                 '</div>';
+             }
+          +  // AI translation screen (the old dictionary lookup and its source links were removed; the built-in
+          +  // French dictionary lives under French Intelligence).
+             function faDictionaryView() {
+          -    if (!AUTH || !AUTH.user) { $.innerHTML = '<button class="g" id="faHome">← Home</button><h1>📖 French reference dictionary</h1><div class="card"><p>Sign in to use the dictionary and translator.</p><button id="faSignIn" style="width:100%">Sign in / Create account</button></div>'; return; }
+          +    if (!AUTH || !AUTH.user) { $.innerHTML = '<button class="g" id="faHome">← Home</button><h1>🌐 Translation</h1><div class="card"><p>Sign in to use the AI translator.</p><button id="faSignIn" style="width:100%">Sign in / Create account</button></div>'; return; }
+               let output = '', result = FA_DICT.result;
+          -    if (result && FA_DICT.mode === 'translate' && result.text) output = '<div class="card"><h2>Translation</h2><div style="white-space:pre-wrap">' + faSafe(result.text) + '</div></div>';
+          -    else if (result && result.data) output = faDictHtml(result.data);
+          -    else if (result && result.error) output = '<div class="card"><h2>Dictionary lookup unavailable</h2><p>' + faSafe(result.message || 'The lookup could not be completed.') + '</p><p class="mu">You can still open the reference links below. A failed lookup is not presented as a dictionary definition.</p></div>';
+          -    else if (result && result.error === 'not_found') output = '<div class="card">No structured lexical entry was returned. Use the reference links below to compare the sources.</div>';
+          -    $.innerHTML = (typeof topbar === 'function' ? topbar() : '') + '<button class="g" id="faHome">← Home</button><h1>📖 French Modern Dictionary</h1><p class="mu">Built-in dictionary: definitions, parts of speech, examples and usage notes displayed here. No need to leave the app.</p><div class="card"><label for="faDictMode"><b>Tool</b></label><select id="faDictMode" class="inp"><option value="dict"' + (FA_DICT.mode === 'dict' ? ' selected' : '') + '>Dictionary lookup</option><option value="translate"' + (FA_DICT.mode === 'translate' ? ' selected' : '') + '>AI translation (requires provider setup)</option></select><input class="inp" id="faDictInput" value="' + escA(FA_DICT.query) + '" placeholder="French or English word / expression…"><button id="faDictLookup" style="width:100%"' + (FA_DICT.pending ? ' disabled' : '') + '>' + (FA_DICT.pending ? 'Searching dictionary…' : 'Search dictionary') + '</button>' + (FA_DICT.error ? '<div class="err">' + faSafe(FA_DICT.error) + '</div>' : '') + '</div>' + output + (FA_DICT.query && FA_DICT.mode === 'dict' ? faDictSourceLinks() : '') + '<div class="card"><p class="mu">Sources: Wiktionnaire (CC BY-SA), Académie française (progressively updated 10th edition), CNRTL/TLFi (historical reference). This UI links to sources; it does not imply an API affiliation with the Académie or ATILF.</p></div>';
+          +    if (result && result.text) output = '<div class="card" id="faTranslateOut"><h2>Translation</h2><div style="white-space:pre-wrap;line-height:1.7">' + faSafe(result.text) + '</div></div>';
+          +    else if (result && result.error) output = '<div class="card"><h2>Translation unavailable</h2><p>' + faSafe(result.message || 'The translation could not be completed.') + '</p></div>';
+          +    $.innerHTML = (typeof topbar === 'function' ? topbar() : '') + '<button class="g" id="faHome">← Home</button><h1>🌐 Translation</h1><p class="mu">Translate between French and English with AI. Type a word, a sentence or a short paragraph.</p><div class="card"><label for="faDictInput"><b>Text to translate</b></label><textarea class="inp" id="faDictInput" rows="3" placeholder="French or English text…">' + faSafe(FA_DICT.query) + '</textarea><button id="faDictLookup" style="width:100%"' + (FA_DICT.pending ? ' disabled' : '') + '>' + (FA_DICT.pending ? 'Translating…' : 'Translate') + '</button>' + (FA_DICT.error ? '<div class="err">' + faSafe(FA_DICT.error) + '</div>' : '') + '</div>' + output;
+               if (typeof bindTop === 'function') bindTop();
+             }
+             async function faDictionaryLookup() {
+               if (!faNeedSignIn()) return;
+          -    FA_DICT.query = (faEl('faDictInput')?.value || '').trim(); FA_DICT.mode = faEl('faDictMode')?.value || 'dict';
+          +    FA_DICT.query = (faEl('faDictInput')?.value || '').trim(); FA_DICT.mode = 'translate';
+               if (!FA_DICT.query || FA_DICT.pending) return;
+               FA_DICT.pending = true; FA_DICT.error = ''; FA_DICT.result = null; faDictionaryView();
+               try {
+          -      FA_DICT.result = await faTutorRequest({ mode: FA_DICT.mode, level: 'none', text: FA_DICT.query, sources: true });
+          -      if (FA_DICT.result && FA_DICT.result.error === 'not_configured' && FA_DICT.mode === 'dict') {
+          -        FA_DICT.result = await faTutorRequest({ mode: 'sources', level: 'none', text: FA_DICT.query });
+          -      }
+          -      if (FA_DICT.result && FA_DICT.result.error === 'not_configured') throw new Error('The AI provider is not configured. Dictionary lookup is independent and should be available; if this message persists, reload the page after the backend deploy finishes.');
+          -    } catch (error) { FA_DICT.error = (error && error.message) || 'The dictionary could not answer just now.'; }
+          +      FA_DICT.result = await faTutorRequest({ mode: 'translate', level: 'none', text: FA_DICT.query });
+          +      if (FA_DICT.result && FA_DICT.result.error === 'not_configured') throw new Error('The AI provider is not configured. Reload the page after the backend deploy finishes.');
+          +    } catch (error) { FA_DICT.error = (error && error.message) || 'The translator could not answer just now.'; }
+               finally { FA_DICT.pending = false; render(true); }
+             }
+ 
+          diff --git a/features/app-hub.mjs b/features/app-hub.mjs
+          index 6668e83..dbb2113 100644
+          --- a/features/app-hub.mjs
+          +++ b/features/app-hub.mjs
+          @@ -22,7 +22,7 @@ const SECTIONS = [
+               { i: "🔤", n: "Conjugate", d: "Verb forms in several tenses.", act: { fi: "verbs" } },
+               { i: "✍️", n: "Writing check", d: "Catch common mistakes in your French.", act: { fi: "correct" } },
+               { i: "📘", n: "Grammar guide", d: "Searchable grammar rules.", act: { fi: "grammar" } },
+          -    { i: "🧠", n: "Dictionary and translation (AI)", d: "The AI-powered dictionary and translator.", act: { click: "hdict" } }
+          +    { i: "🌐", n: "AI translation", d: "Translate French and English text with AI.", act: { click: "hdict" } }
+             ] },
+             { t: "Classes et sessions en direct", items: [
+               { i: "👥", n: "My classes", d: "Join a class with its code. Each class has a video room 📹, an audio room 🎧 and recordings 🎞.", act: { scrollText: ["My classes", "Save your progress"] } },
+          diff --git a/features/ui-shell.mjs b/features/ui-shell.mjs
+          index eb4d756..3654e34 100644
+          --- a/features/ui-shell.mjs
+          +++ b/features/ui-shell.mjs
+          @@ -69,12 +69,17 @@ function onHome(cb) {
+             if (!clickId("faHome")) return;               // other screens have a back-to-Home button
+             let tries = 0; const t = setInterval(() => { if (byId("hfrenchint") || ++tries > 40) { clearInterval(t); if (byId("hfrenchint")) cb(); } }, 50);
+           }
+          +// The main dictionary is the built-in French-first dictionary (French Intelligence, Dictionary tab).
+          +function openDictionary() {
+          +  if (!clickId("hfrenchint")) return;
+          +  let tries = 0; const t = setInterval(() => { const tab = document.querySelector('[data-fitab="dict"]'); if (tab) { clearInterval(t); tab.click(); } else if (++tries > 40) clearInterval(t); }, 100);
+          +}
+           function openFeature(name) { const f = window[name]; if (typeof f === "function") f(); }
+ 
+           function whichScreen() {
+             const a = $app(); if (!a) return "";
+             if (byId("hfrenchint")) return want;
+          -  if (byId("faHome")) { const h = (a.querySelector("h1")?.textContent || "").toLowerCase(); return /dictionary|reference|translat/.test(h) ? "dict" : "tutor"; }
+          +  if (byId("faHome")) { const h = (a.querySelector("h1")?.textContent || "").toLowerCase(); return /translation/.test(h) ? "tutor" : "tutor"; }
+             return "";
+           }
+ 
+          @@ -89,7 +94,7 @@ function homeBlock() {
+               `<div class="fh-top"><h2 class="fh-hi">Bonjour${name ? ", " + esc(name) : ""} 👋</h2></div>`;
+             const acc = mkBtn("fh-acc", "👤", () => clickId("tacc"), { "aria-label": "Account" });
+             root.querySelector(".fh-top").appendChild(acc);
+          -  root.appendChild(mkBtn("fh-search", "🔎 <span>Search a French word…</span>", () => openFeature("FAOpenDictionary"), { "aria-label": "Search the dictionary" }));
+          +  root.appendChild(mkBtn("fh-search", "🔎 <span>Search a French word…</span>", openDictionary, { "aria-label": "Search the dictionary" }));
+             const hero = document.createElement("div"); hero.className = "fh-hero";
+             hero.innerHTML = `<b>${done} / ${total} levels</b> <span style="opacity:.9;font-size:14px">· 🔥 ${streak}-day streak</span><div class="fh-bar"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></div>`;
+             hero.appendChild(mkBtn("", "Continue learning →", () => setTab("learn")));
+          @@ -98,14 +103,14 @@ function homeBlock() {
+             const grid = document.createElement("div"); grid.className = "fh-grid";
+             const tile = (e, t, s, fn) => grid.appendChild(mkBtn("fh-tile", `<span class="e">${e}</span><b>${t}</b><small>${s}</small>`, fn));
+             tile("📚", "Learn", "A1 to C2", () => setTab("learn"));
+          -  tile("📖", "Dictionary", "Words, phrases", () => openFeature("FAOpenDictionary"));
+          +  tile("📖", "Dictionary", "Words, phrases", openDictionary);
+          +  tile("🌐", "Translate", "French and English", () => openFeature("FAOpenDictionary"));
+             tile("🤖", "AI tutor", "Ask, get corrected", () => openFeature("FAOpenTutor"));
+          -  tile("🗣️", "Speaking lab", "Listen, repeat", () => clickId("hs"));
+             root.appendChild(grid);
+             const chips = document.createElement("div"); chips.className = "fh-chips";
+             const chip = (t, fn) => chips.appendChild(mkBtn("", t, fn));
+             chip("🃏 Flashcards", () => clickId("hf"));
+          -  chip("❌ Mistakes", () => clickId("hm"));
+          +  chip("🗣️ Speaking", () => clickId("hs"));
+             chip("🧭 All features", () => clickId("hhub"));
+             root.appendChild(chips);
+             return root;
+          @@ -171,7 +176,7 @@ function buildBar() {
+             add("home", "🏠", "Home", () => setTab("home"));
+             add("learn", "📚", "Learn", () => setTab("learn"));
+             add("live", "🎙️", "Académie", () => { closeSheet(); (window.FAOpenLiveTutor || window.FAOpenTutor || (() => {}))(); }, "fa-orb");
+          -  add("dict", "📖", "Words", () => { closeSheet(); onHome(() => openFeature("FAOpenDictionary")); });
+          +  add("dict", "📖", "Words", () => { closeSheet(); onHome(openDictionary); });
+             add("more", "⋯", "More", openMore);
+             document.body.appendChild(bar);
+           }
+          diff --git a/index.html b/index.html
+          index 1d7847f..fa59d8c 100644
+          --- a/index.html
+          +++ b/index.html
+          @@ -157,7 +157,7 @@ function bindSound(){const o=el("tar"),m=h=>{if(o)o.innerHTML=h};
+           function home(){
+             const n=L.filter((_,i)=>levelDone(i)).length;
+             $.innerHTML=topbar()+`<h1>🇫🇷 Académie Française</h1><div class="mu">Learn French from A1 to C2 (CEFR, the framework behind the DELF/DALF diplomas). Pass every lesson test with ${PASS}% or more to unlock the next lesson and level.</div>
+          -  <div class="card"><b>${n} / ${L.length} levels completed</b> · 🔥 ${S.streak.n}-day streak<div class="bar"><i style="width:${n/L.length*100}%"></i></div></div><div class="card" style="display:flex;gap:8px"><button id="hf" style="flex:1">🃏 Flashcards (${due().length})</button><button class="g" id="hm" style="flex:1">❌ Mistakes (${S.miss.length})</button></div><div class="card" style="display:flex;gap:8px"><button class="g" id="hv" style="flex:1">🔤 Verb trainer</button><button class="g" id="hg" style="flex:1">📘 Grammar</button></div>${installCard()}${soundCard()}<div class="card"><button class="g" id="hfrenchint" style="width:100%">🧠 French Intelligence · No API key</button><p class="muted">Dictionary, contextual grammar, translation support and conjugation.</p></div><div class="card" style="display:flex;gap:8px"><button id="hs" style="flex:1">🗣️ Speaking lab</button></div><div class="card" style="display:flex;gap:8px"><button class="g" id="htutor" style="flex:1">🤖 AI French tutor</button><button class="g" id="hdict" style="flex:1">📖 Dictionary &amp; translation</button></div>${classCards()}`+
+          +  <div class="card"><b>${n} / ${L.length} levels completed</b> · 🔥 ${S.streak.n}-day streak<div class="bar"><i style="width:${n/L.length*100}%"></i></div></div><div class="card" style="display:flex;gap:8px"><button id="hf" style="flex:1">🃏 Flashcards (${due().length})</button><button class="g" id="hm" style="flex:1">❌ Mistakes (${S.miss.length})</button></div><div class="card" style="display:flex;gap:8px"><button class="g" id="hv" style="flex:1">🔤 Verb trainer</button><button class="g" id="hg" style="flex:1">📘 Grammar</button></div>${installCard()}${soundCard()}<div class="card"><button class="g" id="hfrenchint" style="width:100%">🧠 French Intelligence · No API key</button><p class="muted">Dictionary, contextual grammar, translation support and conjugation.</p></div><div class="card" style="display:flex;gap:8px"><button id="hs" style="flex:1">🗣️ Speaking lab</button></div><div class="card" style="display:flex;gap:8px"><button class="g" id="htutor" style="flex:1">🤖 AI French tutor</button><button class="g" id="hdict" style="flex:1">🌐 Translation</button></div>${classCards()}`+
+             L.map((l,i)=>{const u=lvOpen(i),d=levelDone(i),ls=LS(l),pc=ls.filter((_,k)=>S.passed[key(i,k)]).length;return `<div class="card lv ${u?"":"lock"} ${d?"done":""}" data-i="${i}"><div class="b">${d?"✓":u?l.id:"🔒"}</div><div><b>${l.id} · ${l.name}</b> <span class="mu">(${l.en})</span><div class="mu">${l.goal}</div><div class="mu">${pc}/${ls.length} lessons passed${l.exam?" · exam "+(S.passed[l.id+"-exam"]?"✓":"pending"):""}</div></div></div>`}).join("")+
+             `<p class="mu"><button class="g" id="rs">Reset progress</button></p><p class="mu" style="text-align:center">Académie Française · version ${APP_VER}</p>`;
+             $.querySelectorAll(".lv").forEach(e=>e.onclick=()=>{const i=+e.dataset.i;if(!lvOpen(i)){alert("Pass every lesson test in the previous level to unlock this class.");return}cur=i;view="level";render()});
+          diff --git a/scripts/check-french-intelligence.browser.mjs b/scripts/check-french-intelligence.browser.mjs
+          index 913a882..e593a3e 100644
+          --- a/scripts/check-french-intelligence.browser.mjs
+          +++ b/scripts/check-french-intelligence.browser.mjs
+          @@ -291,7 +291,7 @@ try {
+               await page.locator("#hdict").click();
+               await page.locator("#app").getByText(/sign in/i).first().waitFor();
+               await page.evaluate(() => window.FADictionaryView());
+          -    await page.getByRole("heading", { name: /French reference dictionary/i }).waitFor();
+          +    await page.getByRole("heading", { name: /Translation/i }).waitFor();
+               await page.locator("#faSignIn").waitFor();
+               console.log(`PASS ${profile.name}: existing Tutor and Dictionary home entry points, unauthenticated feature views render without console errors`);
+               console.log(`PASS ${profile.name}: open, all six tabs, dictionary, translation, conjugation, grammar, input edge cases, XSS inputs`);
+          diff --git a/scripts/check-tutor-live.mjs b/scripts/check-tutor-live.mjs
+          index a9f96e1..fbe1d53 100644
+          --- a/scripts/check-tutor-live.mjs
+          +++ b/scripts/check-tutor-live.mjs
+          @@ -21,5 +21,7 @@ check(!ai.includes("FATutorLive"), "ai-classroom.js has no extra voice bridge");
+           check(room.includes("FALiveVoice") && room.includes("faLiveTranscript") && room.includes("faLiveStart"), "the room drives the engine through its own controls");
+           check(!/SpeechRecognition|speechSynthesis|FATutorLive|getUserMedia|WebSocket/.test(room), "the room has no voice logic of its own");
+           check(readFileSync("features/app-hub.mjs", "utf8").includes("Live tutor"), "the All features page lists the live conversation");
+          +check(!/faDictMode|Dictionary lookup|Sources: Wiktionnaire|faDictSourceLinks\(\)/.test(ai.slice(ai.indexOf("function faDictionaryView"), ai.indexOf("async function faLessonRequest"))), "the AI screen is translation only: no dictionary mode, output or source list");
+          +check(/<h1>🌐 Translation<\/h1>/.test(ai), "the AI screen is titled Translation");
+           check(!/Léo/.test(room + lv + ai), "the bot is called Académie everywhere");
+           process.exit(failed ? 1 : 0);
+          UI1_PATCH_EOF
+          git apply --check /tmp/ui1.patch
+          git apply --index /tmp/ui1.patch
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | wc -l)" -eq 6
+          cp features/ui-shell.mjs /tmp/x.mjs; node --check /tmp/x.mjs
+          node --check features/ai-classroom.js
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-tutor-live.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Generate isolated test runtime configuration
+        env:
+          FA_SUPABASE_URL: https://ci-placeholder.supabase.co
+          FA_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+        run: node scripts/build-runtime-config.mjs
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173 BASE_URL=http://127.0.0.1:4173
+          for s in check-ui-shell.browser check-tutor-live-engine.browser check-tutor-live.browser check-live-voice-browser check-app-hub.browser check-tutor-retry-browser check-dictionary-stage-a.browser check-french-intelligence.browser check-french-intelligence.ui-parity check-tutor-renderer check-dictionary-practice.browser check-dictionary-phrases.browser check-dictionary-pronunciation.browser check-dictionary-e1.browser check-dictionary-builtin-french.browser; do
+            echo "== $s"; node scripts/$s.mjs
+          done
+
+      - name: Commit and push to the same preview branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'App: dictionary screen becomes AI translation; Home points to the built-in dictionary (generated)'
+          git push origin HEAD:refs/heads/feat/academie-gemini-live
