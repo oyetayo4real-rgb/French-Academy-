@@ -141,7 +141,6 @@ try {
     const cases = [
       { tab: "ask", input: "#fiInput", action: "#fiAsk" },
       { tab: "dict", input: "#fiWord", action: "#fiLookup" },
-      { tab: "translate", input: "#fiInput", action: "#fiTranslate" },
       { tab: "verbs", input: "#fiVerb", action: "#fiConjugate" },
       { tab: "correct", input: "#fiInput", action: "#fiCheck" },
       { tab: "grammar", input: "#fiRuleSearch", action: null }
@@ -167,11 +166,6 @@ try {
     await page.locator("#fiWord").fill("bonjour");
     await page.locator("#fiLookup").click();
     await page.locator("#fiAnswer").getByText(/hello|good morning/i).first().waitFor();
-
-    await page.locator('[data-fitab="translate"]').click();
-    await page.locator("#fiInput").fill("Bonjour");
-    await page.locator("#fiTranslate").click();
-    await page.locator("#fiAnswer .fi-output").getByText(/hello|good morning/i).first().waitFor();
 
     await page.locator('[data-fitab="verbs"]').click();
     await page.locator("#fiVerb").fill("être");
@@ -244,7 +238,6 @@ try {
     // Edge inputs must not throw, hang, or create markup.
     const edgeInputs = [
       { tab: "dict", input: "#fiWord", action: "#fiLookup" },
-      { tab: "translate", input: "#fiInput", action: "#fiTranslate" },
       { tab: "verbs", input: "#fiVerb", action: "#fiConjugate" },
       { tab: "grammar", input: "#fiRuleSearch", action: null }
     ];
@@ -270,10 +263,6 @@ try {
       await page.locator("#fiLookup").click();
       await page.locator("#fiAnswer").getByText(/please/i).first().waitFor();
     }
-    await page.locator('[data-fitab="translate"]').click();
-    await page.locator("#fiInput").fill("J’ai besoin d’aide");
-    await page.locator("#fiTranslate").click();
-    await page.locator("#fiAnswer .fi-output").getByText(/I need help/i).first().waitFor();
 
     await page.locator("#fiHome").click();
     await page.waitForFunction(() => document.getElementById("hfrenchint")); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
@@ -294,7 +283,7 @@ try {
     await page.getByRole("heading", { name: /Translation/i }).waitFor();
     await page.locator("#faSignIn").waitFor();
     console.log(`PASS ${profile.name}: existing Tutor and Dictionary home entry points, unauthenticated feature views render without console errors`);
-    console.log(`PASS ${profile.name}: open, all six tabs, dictionary, translation, conjugation, grammar, input edge cases, XSS inputs`);
+    console.log(`PASS ${profile.name}: open, all five tabs, dictionary, conjugation, grammar, input edge cases, XSS inputs`);
     await context.close();
   }
   // Offline service-worker acceptance: warm cache online, confirm controller/cache entries, then disconnect.
@@ -345,10 +334,6 @@ try {
   await offlinePage.locator("#fiWord").fill("école");
   await offlinePage.locator("#fiLookup").click();
   await offlinePage.locator("#fiAnswer").getByText(/school/i).first().waitFor();
-  await offlinePage.locator('[data-fitab="translate"]').click();
-  await offlinePage.locator("#fiInput").fill("Bonjour");
-  await offlinePage.locator("#fiTranslate").click();
-  await offlinePage.locator("#fiAnswer .fi-output").getByText(/hello|good morning/i).first().waitFor();
   await offlinePage.locator('[data-fitab="verbs"]').click();
   await offlinePage.locator("#fiVerb").fill("être");
   await offlinePage.locator("#fiConjugate").click();
@@ -367,10 +352,6 @@ try {
   await offlinePage.locator("#fiWord").fill("école");
   await offlinePage.locator("#fiLookup").click();
   await offlinePage.locator("#fiAnswer").getByText(/school/i).first().waitFor();
-  await offlinePage.locator('[data-fitab="translate"]').click();
-  await offlinePage.locator("#fiInput").fill("Bonjour");
-  await offlinePage.locator("#fiTranslate").click();
-  await offlinePage.locator("#fiAnswer .fi-output").getByText(/hello|good morning/i).first().waitFor();
   await offlinePage.locator('[data-fitab="verbs"]').click();
   await offlinePage.locator("#fiVerb").fill("être");
   await offlinePage.locator("#fiConjugate").click();

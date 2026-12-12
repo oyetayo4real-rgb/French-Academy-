@@ -18,7 +18,6 @@ const SECTIONS = [
     { i: "📖", n: "Dictionary (French first)", d: "About 35,000 words with French definitions, pronunciation and a listen button.", act: { fi: "dict" } },
     { i: "🎯", n: "Practice and word of the day", d: "Word of the day, four quiz types, a daily streak and a review of the words you missed.", act: { fi: "dict", practice: true } },
     { i: "💬", n: "Ask and explain", d: "Grammar and language questions. No API key needed.", act: { fi: "ask" } },
-    { i: "🌍", n: "Translate", d: "Phrase-based translation support.", act: { fi: "translate" } },
     { i: "🔤", n: "Conjugate", d: "Verb forms in several tenses.", act: { fi: "verbs" } },
     { i: "✍️", n: "Writing check", d: "Catch common mistakes in your French.", act: { fi: "correct" } },
     { i: "📘", n: "Grammar guide", d: "Searchable grammar rules.", act: { fi: "grammar" } },

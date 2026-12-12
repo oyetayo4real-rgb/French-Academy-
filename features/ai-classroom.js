@@ -616,25 +616,69 @@
   }
   // AI translation screen (the old dictionary lookup and its source links were removed; the built-in
   // French dictionary lives under French Intelligence).
+  const FA_TR_KEY = "fa_tr_hist";
+  function faTrHistory() { try { const h = JSON.parse(localStorage.getItem(FA_TR_KEY) || "[]"); return Array.isArray(h) ? h.slice(0, 6) : []; } catch (_) { return []; } }
+  function faTrRemember(entry) { try { const h = faTrHistory().filter(x => x.q !== entry.q || x.dir !== entry.dir); h.unshift(entry); localStorage.setItem(FA_TR_KEY, JSON.stringify(h.slice(0, 6))); } catch (_) {} }
+  function faTrParse(text) {
+    const grab = (label) => { const m = new RegExp("\\*\\*" + label + ":?\\*\\*:?\\s*([\\s\\S]*?)(?=\\n\\s*\\*\\*[A-Za-z ]+:?\\*\\*|$)", "i").exec(text || ""); return m ? m[1].trim() : ""; };
+    const t = grab("Translation");
+    return { translation: t || String(text || "").trim(), alternatives: grab("Alternatives"), notes: grab("Notes") };
+  }
+  const faTrLooksFrench = (t) => /[àâçéèêëîïôûùüÿœ]|\b(le|la|les|je|tu|il|elle|est|des|un|une|et|de|du|pas|vous|nous|que|qui|dans|pour)\b/i.test(t || "");
+  function faTrDirClause(dir) {
+    return dir === "fr-en" ? "from French to English" : dir === "en-fr" ? "from English to French" : "(detect whether it is French or English, then translate it into the other language)";
+  }
+  function faTrPrompt(text, dir) {
+    return "Translate the text between the triple quotes " + faTrDirClause(dir) + ". Use natural, idiomatic language that a native speaker would use. Reply in exactly this Markdown format and nothing else:\n**Translation:** the translation\n**Alternatives:** up to two other natural ways to say it, or —\n**Notes:** one or two short notes in English on tone, formality (tu/vous), gender, idioms or false friends, or —\nText:\n\"\"\"\n" + text + "\n\"\"\"";
+  }
   function faDictionaryView() {
     if (!AUTH || !AUTH.user) { $.innerHTML = '<button class="g" id="faHome">← Home</button><h1>🌐 Translation</h1><div class="card"><p>Sign in to use the AI translator.</p><button id="faSignIn" style="width:100%">Sign in / Create account</button></div>'; return; }
+    const dir = FA_DICT.dir || 'auto';
     let output = '', result = FA_DICT.result;
-    if (result && result.text) output = '<div class="card" id="faTranslateOut"><h2>Translation</h2><div style="white-space:pre-wrap;line-height:1.7">' + faSafe(result.text) + '</div></div>';
-    else if (result && result.error) output = '<div class="card"><h2>Translation unavailable</h2><p>' + faSafe(result.message || 'The translation could not be completed.') + '</p></div>';
-    $.innerHTML = (typeof topbar === 'function' ? topbar() : '') + '<button class="g" id="faHome">← Home</button><h1>🌐 Translation</h1><p class="mu">Translate between French and English with AI. Type a word, a sentence or a short paragraph.</p><div class="card"><label for="faDictInput"><b>Text to translate</b></label><textarea class="inp" id="faDictInput" rows="3" placeholder="French or English text…">' + faSafe(FA_DICT.query) + '</textarea><button id="faDictLookup" style="width:100%"' + (FA_DICT.pending ? ' disabled' : '') + '>' + (FA_DICT.pending ? 'Translating…' : 'Translate') + '</button>' + (FA_DICT.error ? '<div class="err">' + faSafe(FA_DICT.error) + '</div>' : '') + '</div>' + output;
+    if (result && result.text) {
+      const p = faTrParse(result.text), none = (v) => !v || /^[—–-]+$/.test(v.trim());
+      output = '<div class="card" id="faTranslateOut"><h2>Translation</h2><div class="fa-tr-main" lang="' + (dir === 'fr-en' ? 'en' : dir === 'en-fr' ? 'fr' : '') + '" style="font-size:1.2em;line-height:1.6;white-space:pre-wrap">' + faSafe(p.translation) + '</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="g" type="button" id="faTrCopy" style="min-height:44px">📋 Copy</button><button class="g" type="button" id="faTrListen" style="min-height:44px">🔊 Listen (French)</button><button class="g" type="button" id="faTrSwap" style="min-height:44px">⇄ Swap</button></div>' +
+        (none(p.alternatives) ? '' : '<h3 style="margin:14px 0 4px">Other ways to say it</h3><div class="fa-answer" style="line-height:1.7">' + faMarkdown(p.alternatives) + '</div>') +
+        (none(p.notes) ? '' : '<h3 style="margin:14px 0 4px">Notes</h3><div class="fa-answer" style="line-height:1.7">' + faMarkdown(p.notes) + '</div>') +
+        '<p class="mu fa-tutor-answer-note" role="note">AI translations can contain mistakes. Check important text with a native speaker.</p></div>';
+    } else if (result && result.error) output = '<div class="card"><h2>Translation unavailable</h2><p>' + faSafe(result.message || 'The translation could not be completed.') + '</p></div>';
+    const hist = faTrHistory();
+    const histHtml = hist.length ? '<div class="card"><b>Recent</b><div style="display:grid;gap:6px;margin-top:8px">' + hist.map((h, i) => '<button class="g" type="button" data-fa-trhist="' + i + '" style="text-align:left;min-height:44px">' + faSafe(h.q.length > 70 ? h.q.slice(0, 70) + '…' : h.q) + '</button>').join('') + '</div><button class="g" type="button" id="faTrClear" style="margin-top:8px;min-height:44px">Clear recent</button></div>' : '';
+    const opt = (v, label) => '<option value="' + v + '"' + (dir === v ? ' selected' : '') + '>' + label + '</option>';
+    $.innerHTML = (typeof topbar === 'function' ? topbar() : '') + '<button class="g" id="faHome">← Home</button><h1>🌐 Translation</h1><p class="mu">Translate between French and English with AI. It also gives other ways to say it and short notes on tone and grammar.</p><div class="card"><label for="faTrDir"><b>Direction</b></label><select class="inp" id="faTrDir">' + opt('auto', 'Detect language automatically') + opt('fr-en', 'French → English') + opt('en-fr', 'English → French') + '</select><label for="faDictInput"><b>Text to translate</b></label><textarea class="inp" id="faDictInput" rows="4" maxlength="2000" placeholder="Type or paste French or English text…">' + faSafe(FA_DICT.query) + '</textarea><button id="faDictLookup" style="width:100%;min-height:48px"' + (FA_DICT.pending ? ' disabled' : '') + '>' + (FA_DICT.pending ? 'Translating…' : 'Translate') + '</button>' + (FA_DICT.error ? '<div class="err" role="alert">' + faSafe(FA_DICT.error) + '</div>' : '') + '</div>' + output + histHtml;
     if (typeof bindTop === 'function') bindTop();
   }
   async function faDictionaryLookup() {
     if (!faNeedSignIn()) return;
-    FA_DICT.query = (faEl('faDictInput')?.value || '').trim(); FA_DICT.mode = 'translate';
+    FA_DICT.query = (faEl('faDictInput')?.value || '').trim(); FA_DICT.mode = 'translate'; FA_DICT.dir = faEl('faTrDir')?.value || FA_DICT.dir || 'auto';
     if (!FA_DICT.query || FA_DICT.pending) return;
     FA_DICT.pending = true; FA_DICT.error = ''; FA_DICT.result = null; faDictionaryView();
     try {
-      FA_DICT.result = await faTutorRequest({ mode: 'translate', level: 'none', text: FA_DICT.query });
+      try { FA_DICT.result = await faTutorRequest({ mode: 'chat', level: 'none', text: faTrPrompt(FA_DICT.query, FA_DICT.dir) }); }
+      catch (_) { FA_DICT.result = null; }
+      if (!FA_DICT.result || typeof FA_DICT.result.text !== 'string' || !FA_DICT.result.text.trim()) FA_DICT.result = await faTutorRequest({ mode: 'translate', level: 'none', text: FA_DICT.query });
       if (FA_DICT.result && FA_DICT.result.error === 'not_configured') throw new Error('The AI provider is not configured. Reload the page after the backend deploy finishes.');
+      if (FA_DICT.result && FA_DICT.result.text) faTrRemember({ q: FA_DICT.query, dir: FA_DICT.dir });
     } catch (error) { FA_DICT.error = (error && error.message) || 'The translator could not answer just now.'; }
     finally { FA_DICT.pending = false; render(true); }
   }
+  function faTrSpeakFrench() {
+    const main = faEl('faTranslateOut')?.querySelector('.fa-tr-main')?.textContent || '';
+    const dir = FA_DICT.dir || 'auto';
+    const french = dir === 'fr-en' ? FA_DICT.query : dir === 'en-fr' ? main : (faTrLooksFrench(FA_DICT.query) ? FA_DICT.query : main);
+    if (!french) return;
+    try { if (typeof speak === 'function') speak(french, .85, 'tr'); else { const u = new SpeechSynthesisUtterance(french); u.lang = 'fr-FR'; speechSynthesis.cancel(); speechSynthesis.speak(u); } } catch (_) {}
+  }
+  document.addEventListener('click', (event) => {
+    const t = event.target && event.target.closest ? event.target.closest('#faTrCopy,#faTrListen,#faTrSwap,#faTrClear,[data-fa-trhist]') : null;
+    if (!t || view !== 'dict') return;
+    if (t.id === 'faTrCopy') { const txt = faEl('faTranslateOut')?.querySelector('.fa-tr-main')?.textContent || ''; try { navigator.clipboard.writeText(txt); t.textContent = '✓ Copied'; } catch (_) {} }
+    else if (t.id === 'faTrListen') faTrSpeakFrench();
+    else if (t.id === 'faTrSwap') { const main = faEl('faTranslateOut')?.querySelector('.fa-tr-main')?.textContent || ''; const d = FA_DICT.dir || 'auto'; FA_DICT.dir = d === 'fr-en' ? 'en-fr' : d === 'en-fr' ? 'fr-en' : (faTrLooksFrench(FA_DICT.query) ? 'en-fr' : 'fr-en'); FA_DICT.query = main; FA_DICT.result = null; faDictionaryView(); }
+    else if (t.id === 'faTrClear') { try { localStorage.removeItem(FA_TR_KEY); } catch (_) {} faDictionaryView(); }
+    else if (t.dataset.faTrhist) { const h = faTrHistory()[+t.dataset.faTrhist]; if (h) { FA_DICT.query = h.q; FA_DICT.dir = h.dir; FA_DICT.result = null; faDictionaryView(); } }
+  });
 
   async function faLessonRequest(kind) {
     if (!faNeedSignIn()) return;
@@ -696,6 +740,8 @@
 
   // Export view renderers because index.html owns the global render() dispatcher.
   window.FATutorView = faTutorView;
+  // Shared AI helpers for features/ai-tools.mjs (the same signed-in tutor service as the typed tutor).
+  window.FATutorAI = { request: faTutorRequest, markdown: faMarkdown, signedIn: () => !!(typeof AUTH !== "undefined" && AUTH && AUTH.user) };
   window.FADictionaryView = faDictionaryView;
 
   document.addEventListener("click", async (event) => {

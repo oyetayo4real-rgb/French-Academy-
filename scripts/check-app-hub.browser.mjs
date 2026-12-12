@@ -23,7 +23,7 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360, 
   const tiles = await page.locator("#faHub button[data-hub]").count();
   check(tiles >= 20, vp.n + " the list shows " + tiles + " features");
   const text = await page.locator("#faHub").innerText();
-  for (const word of ["Levels A1", "Flashcards", "Mistakes", "Verb trainer", "Grammar", "Speaking lab", "AI French tutor", "Live tutor", "Sound check", "Dictionary (French first)", "Practice and word of the day", "Translate", "Conjugate", "Writing check", "My classes", "Live sessions", "Assignments", "Account and sign in"])
+  for (const word of ["Levels A1", "Flashcards", "Mistakes", "Verb trainer", "Grammar", "Speaking lab", "AI French tutor", "Live tutor", "Sound check", "Dictionary (French first)", "Practice and word of the day", "AI translation", "Conjugate", "Writing check", "My classes", "Live sessions", "Assignments", "Account and sign in"])
     check(text.includes(word), vp.n + " lists " + word);
   const small = await page.locator("#faHub button").evaluateAll(els => els.filter(e => e.getBoundingClientRect().height < 44).length);
   check(small === 0, vp.n + " every button is at least 44px high");
