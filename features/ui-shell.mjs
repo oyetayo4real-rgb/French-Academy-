@@ -1,5 +1,7 @@
 // UI shell: Classic (navy) / White theme, floating glass tab bar, compartment Home, More sheet.
 // It sits on top of the existing screens and only clicks their existing buttons, so no screen logic is duplicated.
+import { ROBOT } from "./tutor-live.mjs";
+import { wordOfTheDay } from "./dictionary-practice.mjs";
 const $app = () => document.getElementById("app");
 const byId = id => document.getElementById(id);
 const KEY = "fa_theme";
@@ -48,6 +50,22 @@ body.fa-has-bar #faBar{display:flex}
 #faBar button[aria-current="page"]{color:var(--ac)}
 #faBar button.fa-orb{width:64px;height:64px;min-width:64px;margin-top:-26px;border-radius:32px;color:#fff;border:2px solid rgba(255,255,255,.45);background:radial-gradient(circle at 35% 28%,#c3d6ff,#2457e6 66%);box-shadow:0 0 28px rgba(60,110,255,.9),inset 0 1px 3px rgba(255,255,255,.7)}
 #faBar button.fa-orb .e{font-size:26px}
+#faHomeNew .fh-hero{padding-right:116px;min-height:150px}
+#faHomeNew .fh-robot{position:absolute;right:-6px;bottom:-14px;width:124px;pointer-events:none;filter:drop-shadow(0 6px 14px rgba(0,0,0,.4))}
+#faHomeNew .fh-robot svg{width:100%;height:auto;display:block}
+#faHomeNew .fh-live .fh-mini{width:44px;height:44px;flex:none}
+#faHomeNew .fh-live .fh-mini svg{width:100%;height:auto}
+.fh-box{border-radius:18px;padding:14px;border:1px solid var(--glass-bd);background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.fh-box h3{margin:0 0 6px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
+.fh-wotd .w{font:700 24px Georgia,serif}
+.fh-wotd .m{color:var(--mu);font-size:13px}
+.fh-wotd .sp{min-height:44px;margin-top:8px;background:var(--glass);color:var(--ac);border:1px solid var(--glass-bd);border-radius:12px}
+.fh-week{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;height:84px;margin-top:8px}
+.fh-week .d{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;justify-content:flex-end;height:100%}
+.fh-week .d i{display:block;width:100%;max-width:30px;border-radius:8px;background:var(--glass-bd);height:14%}
+.fh-week .d.on i{height:78%;background:linear-gradient(180deg,#8db3ff,#2457e6);box-shadow:0 0 12px rgba(60,110,255,.55)}
+.fh-week .d span{font-size:11px;color:var(--mu)}
+.fh-week .d.today span{color:var(--ac);font-weight:700}
 #faSheet{position:fixed;inset:0;z-index:8900;background:var(--bg);overflow:auto;padding:max(16px,env(safe-area-inset-top)) 16px 120px}
 #faSheet .fs-in{max-width:520px;margin:0 auto;display:grid;gap:10px}
 #faSheet h1{margin:4px 0}
@@ -83,6 +101,44 @@ function whichScreen() {
   return "";
 }
 
+let wordList = null;
+function wotdBox() {
+  const box = document.createElement("div"); box.className = "fh-box fh-wotd"; box.id = "faWotd";
+  box.innerHTML = "<h3>Mot du jour</h3><div class=\"m\">Loading…</div>";
+  const fill = list => {
+    const it = wordOfTheDay(list); if (!it) { box.remove(); return; }
+    box.innerHTML = "<h3>Mot du jour</h3>";
+    const w = document.createElement("div"); w.className = "w"; w.lang = "fr"; w.textContent = it.w; box.appendChild(w);
+    const m = document.createElement("div"); m.className = "m"; m.textContent = [it.ipa, it.pos, it.en].filter(Boolean).join(" · "); box.appendChild(m);
+    const d = document.createElement("p"); d.style.margin = "8px 0 0"; d.lang = "fr"; d.textContent = it.d || ""; box.appendChild(d);
+    box.appendChild(mkBtn("sp", "🔊 Listen", () => { try { const u = new SpeechSynthesisUtterance(it.w); u.lang = "fr-FR"; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch {} }, { "aria-label": "Listen to " + it.w }));
+  };
+  if (wordList) fill(wordList);
+  else fetch("/data/dictionary/practice-fr.json").then(r => r.ok ? r.json() : []).then(l => { wordList = Array.isArray(l) ? l : []; if (box.isConnected) fill(wordList); }).catch(() => box.remove());
+  return box;
+}
+function studyDays() {
+  // The streak is a run of consecutive days ending on streak.last, so those days are study days.
+  const set = new Set(); let st = null;
+  try { st = (typeof S !== "undefined" && S && S.streak) ? S.streak : null; } catch {}
+  if (st && st.last && st.n > 0) { const end = new Date(st.last + "T00:00:00Z").getTime(); for (let i = 0; i < st.n; i++) set.add(new Date(end - i * 864e5).toISOString().slice(0, 10)); }
+  return set;
+}
+function weekBox() {
+  const box = document.createElement("div"); box.className = "fh-box"; box.id = "faWeek";
+  const h = document.createElement("h3"); h.textContent = "This week"; box.appendChild(h);
+  const days = studyDays(); const row = document.createElement("div"); row.className = "fh-week"; let n = 0;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  for (let i = 6; i >= 0; i--) {
+    const dt = new Date(Date.now() - i * 864e5), iso = dt.toISOString().slice(0, 10), on = days.has(iso); if (on) n++;
+    const c = document.createElement("div"); c.className = "d" + (on ? " on" : "") + (iso === todayIso ? " today" : ""); c.dataset.day = iso;
+    const bar = document.createElement("i"); const lab = document.createElement("span"); lab.textContent = "SMTWTFS"[dt.getUTCDay()];
+    c.appendChild(bar); c.appendChild(lab); row.appendChild(c);
+  }
+  box.appendChild(row);
+  const f = document.createElement("div"); f.className = "mu"; f.style.marginTop = "6px"; f.textContent = n + (n === 1 ? " study day" : " study days") + " in the last 7"; box.appendChild(f);
+  return box;
+}
 function homeBlock() {
   const a = $app();
   const nameEl = a.querySelector(".top b");
@@ -96,10 +152,11 @@ function homeBlock() {
   root.querySelector(".fh-top").appendChild(acc);
   root.appendChild(mkBtn("fh-search", "🔎 <span>Search a French word…</span>", openDictionary, { "aria-label": "Search the dictionary" }));
   const hero = document.createElement("div"); hero.className = "fh-hero";
-  hero.innerHTML = `<b>${done} / ${total} levels</b> <span style="opacity:.9;font-size:14px">· 🔥 ${streak}-day streak</span><div class="fh-bar"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></div>`;
+  hero.innerHTML = `<b>${done} / ${total} levels</b> <span style="opacity:.9;font-size:14px">· 🔥 ${streak} days</span><div class="fh-bar"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></div>`;
   hero.appendChild(mkBtn("", "Continue learning →", () => setTab("learn")));
+  const rb = document.createElement("div"); rb.className = "fh-robot"; rb.innerHTML = ROBOT; hero.appendChild(rb);
   root.appendChild(hero);
-  root.appendChild(mkBtn("fh-live", `<span style="font-size:28px">🎙️</span><span><b>Talk with Académie</b><br><small style="color:var(--mu)">Live voice lesson with your robot tutor</small></span>`, () => (window.FAOpenLiveTutor || window.FAOpenTutor || (() => {}))(), { id: "faHomeLive" }));
+  root.appendChild(mkBtn("fh-live", `<span class="fh-mini">${ROBOT}</span><span><b>Talk with Académie</b><br><small style="color:var(--mu)">Live voice lesson with your robot tutor</small></span>`, () => (window.FAOpenLiveTutor || window.FAOpenTutor || (() => {}))(), { id: "faHomeLive" }));
   const grid = document.createElement("div"); grid.className = "fh-grid";
   const tile = (e, t, s, fn) => grid.appendChild(mkBtn("fh-tile", `<span class="e">${e}</span><b>${t}</b><small>${s}</small>`, fn));
   tile("📚", "Learn", "A1 to C2", () => setTab("learn"));
@@ -107,6 +164,8 @@ function homeBlock() {
   tile("🌐", "Translate", "French and English", () => openFeature("FAOpenDictionary"));
   tile("🤖", "AI tutor", "Ask, get corrected", () => openFeature("FAOpenTutor"));
   root.appendChild(grid);
+  root.appendChild(wotdBox());
+  root.appendChild(weekBox());
   const chips = document.createElement("div"); chips.className = "fh-chips";
   const chip = (t, fn) => chips.appendChild(mkBtn("", t, fn));
   chip("🃏 Flashcards", () => clickId("hf"));

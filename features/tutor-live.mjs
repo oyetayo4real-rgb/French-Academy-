@@ -2,7 +2,7 @@
 // The voice itself is the existing Gemini Live engine in features/live-voice.js (with its Groq backup).
 // This file only draws the room and presses that engine's controls; it adds no voice logic of its own.
 const byId = id => document.getElementById(id);
-const ROBOT = `<svg viewBox="0 0 200 230" aria-hidden="true" focusable="false">
+export const ROBOT = `<svg viewBox="0 0 200 230" aria-hidden="true" focusable="false">
 <defs>
 <radialGradient id="flrh" cx=".38" cy=".28" r=".95"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#e9eef7"/><stop offset="1" stop-color="#aab6cc"/></radialGradient>
 <radialGradient id="flre" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#e6fdff"/><stop offset=".35" stop-color="#3fe0ff"/><stop offset=".8" stop-color="#0a6fb8"/><stop offset="1" stop-color="#06304f"/></radialGradient>

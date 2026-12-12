@@ -22,9 +22,14 @@ for (const vp of [{ n: "phone-360", w: 360, h: 740 }, { n: "desktop", w: 1280, h
   const sizes = await page.locator("#faBar button").evaluateAll(bs => bs.map(b => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); }));
   check(sizes.every(s => s >= 44), vp.n + " every bar button is at least 44px");
   check(await page.locator("#faHomeNew").isVisible() && !(await page.locator("#hfrenchint").isVisible()), vp.n + " Home shows compartments, not the long list");
+  check(await page.locator("#faHomeNew .fh-robot svg").count() === 1, vp.n + " the robot is in the Home hero");
+  await page.locator("#faWotd .w").waitFor({ timeout: 8000 });
+  check((await page.locator("#faWotd .w").innerText()).length > 0, vp.n + " Mot du jour shows a word");
+  check(await page.locator("#faWeek .d").count() === 7, vp.n + " the weekly chart has seven days");
+  check(await page.locator("#faWeek .d.today").count() === 1, vp.n + " today is marked in the chart");
   const h = await page.evaluate(() => document.documentElement.scrollHeight);
-  check(h <= vp.h * 1.9, vp.n + " Home is short enough (" + h + "px)");
-  if (shots) await page.screenshot({ path: shots + "/home-" + vp.n + ".png" });
+  check(h <= vp.h * 2.6, vp.n + " Home stays compact (" + h + "px)");
+  if (shots) { await page.screenshot({ path: shots + "/home-" + vp.n + ".png" }); await page.screenshot({ path: shots + "/home-full-" + vp.n + ".png", fullPage: true }); }
   await page.locator('#faBar [data-tab="learn"]').click();
   await page.locator("#hfrenchint").waitFor({ state: "visible" });
   check(await page.locator("#faHomeNew").count() === 0, vp.n + " Learn tab shows the levels");
