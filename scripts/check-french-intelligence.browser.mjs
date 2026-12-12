@@ -111,7 +111,7 @@ try {
     if (await page.locator("#hfrenchint").count() === 0) {
       await page.locator("#lgo").click();
     }
-    await page.waitForFunction(() => document.getElementById("hfrenchint")); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+    await page.waitForFunction(() => document.getElementById("hfrenchint")); await page.evaluate(() => window.FAShell && window.FAShell.tab("all"));
     await page.locator("#hfrenchint").first().click();
     await page.getByRole("heading", { name: /French Intelligence/ }).waitFor();
     await page.waitForFunction(() => {
@@ -265,7 +265,7 @@ try {
     }
 
     await page.locator("#fiHome").click();
-    await page.waitForFunction(() => document.getElementById("hfrenchint")); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+    await page.waitForFunction(() => document.getElementById("hfrenchint")); await page.evaluate(() => window.FAShell && window.FAShell.tab("all"));
     await page.locator("#hfrenchint").first().waitFor({ state: "visible" });
     assert.equal(await page.locator("#hfrenchint").count(), 1, "Home screen must render exactly one French Intelligence entry point");
 
@@ -327,7 +327,7 @@ try {
   }, { expectedCacheVersion: swCacheVersion, requiredPaths: requiredPrecachePaths });
   if (await offlinePage.locator("#lgo").count()) await offlinePage.locator("#lgo").click();
   if (await offlinePage.locator("#hfrenchint").count() === 0) throw new Error("Could not enter home before offline test");
-  await offlinePage.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+  await offlinePage.evaluate(() => window.FAShell && window.FAShell.tab("all"));
   await offlinePage.locator("#hfrenchint").first().click();
   await offlinePage.getByRole("heading", { name: /French Intelligence/ }).waitFor();
   await offlinePage.locator('[data-fitab="dict"]').click();
@@ -343,9 +343,9 @@ try {
   await offlinePage.locator("#fiRules").getByText(/Negation/i).first().waitFor();
   await offlineContext.setOffline(true);
   await offlinePage.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
-  await offlinePage.waitForFunction(() => document.getElementById("hfrenchint")); await offlinePage.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+  await offlinePage.waitForFunction(() => document.getElementById("hfrenchint")); await offlinePage.evaluate(() => window.FAShell && window.FAShell.tab("all"));
   await offlinePage.locator("#hfrenchint").first().waitFor({ state: "visible", timeout: 15000 });
-  await offlinePage.waitForFunction(() => document.getElementById("hfrenchint")); await offlinePage.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+  await offlinePage.waitForFunction(() => document.getElementById("hfrenchint")); await offlinePage.evaluate(() => window.FAShell && window.FAShell.tab("all"));
   await offlinePage.locator("#hfrenchint").first().click();
   await offlinePage.getByRole("heading", { name: /French Intelligence/ }).waitFor();
   await offlinePage.locator('[data-fitab="dict"]').click();

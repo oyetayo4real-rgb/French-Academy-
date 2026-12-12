@@ -5,7 +5,8 @@ import { wordOfTheDay } from "./dictionary-practice.mjs";
 const $app = () => document.getElementById("app");
 const byId = id => document.getElementById(id);
 const KEY = "fa_theme";
-let want = "home";           // which part of Home is showing: "home" (compartments) or "learn" (the levels)
+let want = "home";
+const SECS = { learn: ["Learn", "Levels A1 to C2, flashcards and practice"], classes: ["Classes", "Join a class, see assignments and live sessions"], tools: ["Sound check and install", "Test the French voice and add the app to your home screen"] };           // which part of Home is showing: "home" (compartments) or "learn" (the levels)
 let sheet = null;
 
 function savedTheme() { try { return localStorage.getItem(KEY) === "white" ? "white" : "classic"; } catch { return "classic"; } }
@@ -20,7 +21,8 @@ function setTheme(t) { try { localStorage.setItem(KEY, t); } catch {} applyTheme
 const CSS = `
 :root{--glass:rgba(255,255,255,.06);--glass-bd:rgba(255,255,255,.13);--glow1:rgba(60,110,255,.30);--glow2:rgba(124,92,255,.18);--bar:rgba(20,26,42,.72)}
 :root[data-fa-theme="white"]{--bg:#eef2fb;--tx:#14203b;--mu:#5b6785;--ac:#2457e6;--bd:rgba(20,32,59,.12);--card:#fff;--glass:rgba(255,255,255,.74);--glass-bd:rgba(255,255,255,.9);--glow1:rgba(80,130,255,.22);--glow2:rgba(160,120,255,.14);--bar:rgba(255,255,255,.82)}
-body{background:radial-gradient(520px 380px at 92% -4%,var(--glow1),transparent 70%),radial-gradient(460px 360px at -12% 24%,var(--glow2),transparent 70%),var(--bg) fixed}
+body{background:radial-gradient(520px 380px at 92% -4%,var(--glow1),transparent 70%),radial-gradient(460px 360px at -12% 24%,var(--glow2),transparent 70%),var(--bg);background-repeat:no-repeat;background-attachment:fixed;min-height:100vh}
+html{background:var(--bg)}
 .card{background:var(--glass);border-color:var(--glass-bd);-webkit-backdrop-filter:blur(14px) saturate(1.25);backdrop-filter:blur(14px) saturate(1.25)}
 body.fa-has-bar{padding-bottom:112px}
 #lexique-credits{display:none}
@@ -36,7 +38,7 @@ body.fa-has-bar{padding-bottom:112px}
 #faHomeNew .fh-hero .fh-bar{height:8px;border-radius:6px;background:rgba(255,255,255,.22);margin:8px 0 10px;overflow:hidden}
 #faHomeNew .fh-hero .fh-bar i{display:block;height:100%;background:#fff;border-radius:6px}
 #faHomeNew .fh-hero button{background:#fff;color:#1b3fae;min-height:44px;font-weight:600}
-#faHomeNew .fh-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}#faHomeNew .fh-chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#faHomeNew .fh-chips button{min-height:48px;padding:6px;font-size:13px;background:var(--glass);color:var(--tx);border:1px solid var(--glass-bd);border-radius:14px}
+#faHomeNew .fh-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}#faHomeNew .fh-chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#faHomeNew .fh-chips button{box-shadow:none;min-height:48px;padding:6px;font-size:13px;background:var(--glass);color:var(--tx);border:1px solid var(--glass-bd);border-radius:14px}
 #faHomeNew .fh-tile{min-height:70px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;text-align:left;background:var(--glass);color:var(--tx);border:1px solid var(--glass-bd);border-radius:18px;padding:14px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 #faHomeNew .fh-tile .e{font-size:26px}
 #faHomeNew .fh-tile small{color:var(--mu)}
@@ -45,7 +47,7 @@ body.fa-has-bar{padding-bottom:112px}
 .fa-row .c{margin-left:auto;width:26px;height:26px;border-radius:13px;display:grid;place-items:center;background:var(--glass);border:1px solid var(--glass-bd);color:var(--mu);font-size:13px}
 #faBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));width:min(520px,calc(100% - 24px));height:64px;z-index:9000;display:none;align-items:center;justify-content:space-around;border-radius:32px;background:var(--bar);border:1px solid var(--glass-bd);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);box-shadow:0 10px 30px rgba(0,0,0,.35)}
 body.fa-has-bar #faBar{display:flex}
-#faBar button{background:transparent;color:var(--mu);border:0;border-radius:20px;min-width:52px;min-height:48px;padding:4px 6px;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px}
+#faBar button{box-shadow:none;background:transparent;color:var(--mu);border:0;border-radius:20px;min-width:52px;min-height:48px;padding:4px 6px;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px}
 #faBar button .e{font-size:20px;line-height:1}
 #faBar button[aria-current="page"]{color:var(--ac)}
 #faBar button.fa-orb{width:64px;height:64px;min-width:64px;margin-top:-26px;border-radius:32px;color:#fff;border:2px solid rgba(255,255,255,.45);background:radial-gradient(circle at 35% 28%,#c3d6ff,#2457e6 66%);box-shadow:0 0 28px rgba(60,110,255,.9),inset 0 1px 3px rgba(255,255,255,.7)}
@@ -66,6 +68,34 @@ body.fa-has-bar #faBar{display:flex}
 .fh-week .d.on i{height:78%;background:linear-gradient(180deg,#8db3ff,#2457e6);box-shadow:0 0 12px rgba(60,110,255,.55)}
 .fh-week .d span{font-size:11px;color:var(--mu)}
 .fh-week .d.today span{color:var(--ac);font-weight:700}
+#app[data-sec="learn"]>*:not([data-grp="progress"]):not([data-grp="study"]):not([data-grp="speak"]):not([data-grp="levels"]):not(#faSecHead){display:none!important}
+#app[data-sec="classes"]>*:not([data-grp="classes"]):not(#faSecHead){display:none!important}
+#app[data-sec="tools"]>*:not([data-grp="tools"]):not(#faSecHead){display:none!important}
+#faSecHead{margin:6px 0 2px}#faSecHead h2{font:700 24px Georgia,serif;margin:0}#faSecHead p{margin:2px 0 0}
+#app[data-sec="learn"] .lv.card{padding:14px 16px}
+.lv.card{position:relative;padding-right:52px;border-radius:18px}
+.lv.card::after{content:"›";position:absolute;right:14px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:14px;display:grid;place-items:center;background:var(--glass);border:1px solid var(--glass-bd);color:var(--mu);font-size:16px}
+.lv .b{border-radius:14px;background:linear-gradient(145deg,#6b9bff,#2457e6);box-shadow:0 0 16px rgba(60,110,255,.45),inset 0 1px 2px rgba(255,255,255,.5)}
+.lv.lock .b{background:var(--glass);box-shadow:none;color:var(--mu);border:1px solid var(--glass-bd)}.lv.done .b{background:linear-gradient(145deg,#4ade80,#15803d);box-shadow:0 0 14px rgba(74,222,128,.4)}
+.bar{background:var(--glass-bd);height:10px}.bar i{background:linear-gradient(90deg,#8db3ff,#2457e6);box-shadow:0 0 10px rgba(60,110,255,.6)}
+button:not(.g):not(.fi-tab):not(.fa-row):not(.fh-tile):not(.fh-search):not(.fh-live):not(.fh-acc):not([role="tab"]){background:linear-gradient(180deg,#5b8dff,#2457e6);box-shadow:0 4px 16px rgba(36,87,230,.38),inset 0 1px 1px rgba(255,255,255,.35);border-radius:14px;min-height:44px}
+button.g{background:var(--glass);border-color:var(--glass-bd);border-radius:14px;min-height:44px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.inp,.fi-input,#app textarea,#app select,#app input:not([type=checkbox]):not([type=radio]):not([type=file]){background:var(--glass);color:var(--tx);border:1px solid var(--glass-bd);border-radius:14px}
+.tabs{background:var(--glass);border:1px solid var(--glass-bd);border-radius:16px;padding:4px;gap:4px}.tabs button{border-radius:12px;border:0}.tabs button.g{background:transparent;box-shadow:none}
+.opt{background:var(--glass);border-color:var(--glass-bd);border-radius:14px;min-height:48px}
+#stg{border-radius:20px!important;border:1px solid var(--glass-bd);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.fa-msg{border-radius:20px;max-width:92%}
+.fa-msg-user{margin-left:auto!important;background:linear-gradient(135deg,rgba(75,131,255,.45),rgba(36,87,230,.3));border-color:rgba(120,160,255,.45)}
+.fa-msg-ai{margin-right:auto!important}
+.fa-msg b{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
+#app textarea.inp,#app .fi-input,#app select.inp,#app input.inp{display:block;width:100%;margin:6px 0 10px;padding:12px}
+#app .card>label{display:block;margin-top:6px}
+#app>.top2 #tacc,#app>.top2 #tinst{display:none}#app>.top2:not(:has(button:not(#tacc):not(#tinst))){display:none}
+#app .fi-hero{padding:12px 16px;border-radius:18px;margin:8px 0}#app .fi-hero h1{font-size:20px;margin:2px 0}#app .fi-hero p,#app .fi-wrap>.fi-note,#app .fi-wrap>.fi-source{display:none}
+#app .fi-grid{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;margin:8px 0;scrollbar-width:none}#app .fi-grid::-webkit-scrollbar{display:none}
+#app .fi-tab{flex:0 0 auto;width:auto;min-width:104px;min-height:56px;padding:8px 12px;border-radius:16px;background:var(--glass);border:1px solid var(--glass-bd);text-align:left}
+#app .fi-tab .fi-muted{display:none}#app .fi-tab.active{border:2px solid var(--ac);box-shadow:0 0 14px rgba(60,110,255,.4)}
+#app .fi-panel,#app .fi-result{border-radius:18px;border-color:var(--glass-bd)}
 #faSheet{position:fixed;inset:0;z-index:8900;background:var(--bg);overflow:auto;padding:max(16px,env(safe-area-inset-top)) 16px 120px}
 #faSheet .fs-in{max-width:520px;margin:0 auto;display:grid;gap:10px}
 #faSheet h1{margin:4px 0}
@@ -169,28 +199,55 @@ function homeBlock() {
   const chips = document.createElement("div"); chips.className = "fh-chips";
   const chip = (t, fn) => chips.appendChild(mkBtn("", t, fn));
   chip("🃏 Flashcards", () => clickId("hf"));
-  chip("🗣️ Speaking", () => clickId("hs"));
+  chip("👥 Classes", () => setTab("classes"));
   chip("🧭 All features", () => clickId("hhub"));
   root.appendChild(chips);
   return root;
 }
 
+function groupOf(el) {
+  if (el.id === "faHomeNew" || el.id === "faSecHead") return "";
+  if (el.matches(".top,.top2")) return "top";
+  if (el.matches("h1")) return "intro";
+  if (el.matches(".lv")) return "levels";
+  if (el.querySelector("#rs") || /version/.test(el.textContent || "") && el.matches("p")) return "footer";
+  if (el.querySelector("#hf,#hm,#hv,#hg")) return "study";
+  if (el.querySelector("#hs")) return "speak";
+  if (el.querySelector("#gsi,#jc,[data-room],[data-k],[data-lj]")) return "classes";
+  if (el.querySelector("#tinst2,#tinst") || /Sound check|Install on your home/.test(el.textContent || "") && !el.querySelector("#hfrenchint,#htutor,#hhub,#hlive")) return "tools";
+  if (el.querySelector("#hfrenchint")) return "fi";
+  if (el.querySelector("#htutor,#hdict")) return "tutor";
+  if (el.querySelector("#hhub,#hlive")) return "hub";
+  if (el.querySelector(".bar") && /levels completed/.test(el.textContent || "")) return "progress";
+  if (el.matches(".mu,.muted")) return "intro";
+  return "";
+}
 function sync() {
   const a = $app(); if (!a) return;
   const screen = whichScreen();
   const live = byId("faLive");
   document.body.classList.toggle("fa-has-bar", !!screen && !live);
   if (byId("hfrenchint")) {
+    for (const el of a.children) { const g = groupOf(el); if (g) el.dataset.grp = g; }
+    byId("faSecHead")?.remove();
     if (want === "home") {
       if (!byId("faHomeNew")) a.prepend(homeBlock());
       a.dataset.sec = "home";
-    } else { byId("faHomeNew")?.remove(); a.removeAttribute("data-sec"); }
+    } else {
+      byId("faHomeNew")?.remove();
+      if (want === "all") a.removeAttribute("data-sec");
+      else {
+        a.dataset.sec = want;
+        const h = document.createElement("div"); h.id = "faSecHead"; h.innerHTML = "<h2></h2><p class=\"mu\"></p>";
+        h.querySelector("h2").textContent = SECS[want][0]; h.querySelector("p").textContent = SECS[want][1]; a.prepend(h);
+      }
+    }
   } else { a.removeAttribute("data-sec"); }
   const bar = byId("faBar");
   if (bar) bar.querySelectorAll("button[data-tab]").forEach(b => { if (b.dataset.tab === screen) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
 }
 function setTab(t) {
-  want = t === "learn" ? "learn" : "home";
+  want = SECS[t] || t === "all" ? t : "home";
   closeSheet();
   if (byId("hfrenchint")) { sync(); window.scrollTo(0, 0); } else onHome(() => { sync(); window.scrollTo(0, 0); });
 }
@@ -208,7 +265,9 @@ function renderSheet() {
   seg.appendChild(mkBtn("", "☀️ White", () => setTheme("white"), { "aria-pressed": String(t === "white"), id: "faThemeWhite" }));
   card.appendChild(seg); inner.appendChild(card);
   const row = (e, label, fn, id) => inner.appendChild(mkBtn("fa-row", `<span>${e}</span><span>${label}</span><span class="c">›</span>`, fn, id ? { id } : null));
+  row("👥", "Classes", () => setTab("classes"));
   row("🧭", "All features", () => { closeSheet(); onHome(() => clickId("hhub")); });
+  row("🔊", "Sound check and install", () => setTab("tools"));
   row("👤", "Account", () => { closeSheet(); onHome(() => clickId("tacc")); });
   if (byId("tinst")) row("📲", "Install the app", () => { closeSheet(); clickId("tinst"); });
   row("ℹ️", "About and sources", () => showAbout(), "faAboutRow");

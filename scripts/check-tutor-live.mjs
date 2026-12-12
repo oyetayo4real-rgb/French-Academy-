@@ -12,7 +12,7 @@ check(core.filter(x => x === "/features/ui-shell.mjs").length === 1, "sw.js cach
 check(readFileSync("index.html", "utf8").includes('src="/features/ui-shell.mjs"') && /fa_theme/.test(readFileSync("index.html", "utf8")), "index.html loads the UI shell and sets the saved theme before painting");
 check(core.includes("/features/live-voice.js"), "sw.js still caches the voice engine");
 check(new Set(core).size === core.length, "sw.js CORE has no duplicate entries");
-check(Number(sw.match(/const V="fa-v(\d+)"/)[1]) >= 58, "sw.js version was bumped");
+check(Number(sw.match(/const V="fa-v(\d+)"/)[1]) >= 59, "sw.js version was bumped");
 check(readFileSync("index.html", "utf8").includes('src="/features/tutor-live.mjs"'), "index.html loads the live room");
 check(lv.includes("window.FALiveVoice") && lv.includes("fa-live-state"), "the voice engine exposes start, stop and state events");
 check(/function mount\(\) \{[^}]*return;/.test(lv), "the engine no longer adds its own panel to the tutor page");
@@ -25,5 +25,7 @@ check(!/faDictMode|Dictionary lookup|Sources: Wiktionnaire|faDictSourceLinks\(\)
 check(/<h1>🌐 Translation<\/h1>/.test(ai), "the AI screen is titled Translation");
 check(readFileSync("features/ai-tools.mjs","utf8").includes("FATutorAI") && ai.includes("window.FATutorAI") && sw.includes("/features/ai-tools.mjs") && readFileSync("index.html","utf8").includes("/features/ai-tools.mjs"), "AI help for French Intelligence is wired in (module, bridge, cache, page)");
 check(!/data-fitab="translate"|\["translate","/.test(readFileSync("features/french-intelligence-compat.mjs","utf8")), "French Intelligence no longer has its own Translate tab");
+check(ai.includes("fa-msg-user") && ai.includes("fa-msg-ai"), "tutor chat messages carry bubble classes");
+check(readFileSync("features/ai-tools.mjs","utf8").includes("AI-only") && !/not built in/i.test(readFileSync("features/ai-tools.mjs","utf8")), "Ask, Conjugate and Writing check are AI-only when signed in");
 check(!/Léo/.test(room + lv + ai), "the bot is called Académie everywhere");
 process.exit(failed ? 1 : 0);

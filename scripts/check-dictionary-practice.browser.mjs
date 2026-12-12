@@ -10,7 +10,7 @@ async function openDictionary(page) {
   await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup && typeof window.say === "function", { timeout: 20000 });
   await page.evaluate(() => { window.__said = []; window.say = (t, r) => window.__said.push([t, r]); });
   if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
-  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("all"));
   await page.locator("#hfrenchint").first().click();
   await page.locator('[data-fitab="dict"]').click();
   await page.locator(".fi-practice summary").waitFor({ timeout: 10000 });
