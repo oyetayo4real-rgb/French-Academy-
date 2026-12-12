@@ -1,0 +1,553 @@
+name: Redesign stage 1 (theme, tab bar, Home)
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/redesign1-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  redesign1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the Académie live branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/academie-gemini-live
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = "73ce58f904ddeff2a6275623adda582dd0131d76" || echo "NOTE: the branch has moved on since this change was prepared"
+          cat > /tmp/ui1.patch <<'UI1_PATCH_EOF'
+          diff --git a/features/ui-shell.mjs b/features/ui-shell.mjs
+          new file mode 100644
+          index 0000000..eb4d756
+          --- /dev/null
+          +++ b/features/ui-shell.mjs
+          @@ -0,0 +1,192 @@
+          +// UI shell: Classic (navy) / White theme, floating glass tab bar, compartment Home, More sheet.
+          +// It sits on top of the existing screens and only clicks their existing buttons, so no screen logic is duplicated.
+          +const $app = () => document.getElementById("app");
+          +const byId = id => document.getElementById(id);
+          +const KEY = "fa_theme";
+          +let want = "home";           // which part of Home is showing: "home" (compartments) or "learn" (the levels)
+          +let sheet = null;
+          +
+          +function savedTheme() { try { return localStorage.getItem(KEY) === "white" ? "white" : "classic"; } catch { return "classic"; } }
+          +function applyTheme(t) {
+          +  document.documentElement.dataset.theme = t === "white" ? "light" : "dark";
+          +  document.documentElement.dataset.faTheme = t;
+          +  const m = document.querySelector('meta[name="theme-color"]');
+          +  if (m) m.setAttribute("content", t === "white" ? "#eef2fb" : "#10141c");
+          +}
+          +function setTheme(t) { try { localStorage.setItem(KEY, t); } catch {} applyTheme(t); renderSheet(); }
+          +
+          +const CSS = `
+          +:root{--glass:rgba(255,255,255,.06);--glass-bd:rgba(255,255,255,.13);--glow1:rgba(60,110,255,.30);--glow2:rgba(124,92,255,.18);--bar:rgba(20,26,42,.72)}
+          +:root[data-fa-theme="white"]{--bg:#eef2fb;--tx:#14203b;--mu:#5b6785;--ac:#2457e6;--bd:rgba(20,32,59,.12);--card:#fff;--glass:rgba(255,255,255,.74);--glass-bd:rgba(255,255,255,.9);--glow1:rgba(80,130,255,.22);--glow2:rgba(160,120,255,.14);--bar:rgba(255,255,255,.82)}
+          +body{background:radial-gradient(520px 380px at 92% -4%,var(--glow1),transparent 70%),radial-gradient(460px 360px at -12% 24%,var(--glow2),transparent 70%),var(--bg) fixed}
+          +.card{background:var(--glass);border-color:var(--glass-bd);-webkit-backdrop-filter:blur(14px) saturate(1.25);backdrop-filter:blur(14px) saturate(1.25)}
+          +body.fa-has-bar{padding-bottom:112px}
+          +#lexique-credits{display:none}
+          +#lexique-credits.fa-open{display:block;margin:12px 0!important;width:auto!important;max-width:none!important}
+          +#app[data-sec="home"]>*:not(#faHomeNew){display:none!important}
+          +#faHomeNew{display:grid;gap:10px;margin-top:6px}
+          +#faHomeNew .fh-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+          +#faHomeNew .fh-hi{font:700 22px Georgia,serif;margin:0}
+          +#faHomeNew .fh-acc{width:44px;height:44px;border-radius:22px;padding:0;background:var(--glass);color:var(--tx);border:1px solid var(--glass-bd);font-size:18px}
+          +#faHomeNew .fh-search{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;text-align:left;background:var(--glass);color:var(--mu);border:1px solid var(--glass-bd);border-radius:16px;padding:0 16px}
+          +#faHomeNew .fh-hero{border-radius:20px;padding:14px 16px;border:1px solid var(--glass-bd);background:linear-gradient(135deg,rgba(36,87,230,.55),rgba(80,60,200,.35)),var(--glass);color:#fff;position:relative;overflow:hidden}
+          +#faHomeNew .fh-hero b{font-size:18px}
+          +#faHomeNew .fh-hero .fh-bar{height:8px;border-radius:6px;background:rgba(255,255,255,.22);margin:8px 0 10px;overflow:hidden}
+          +#faHomeNew .fh-hero .fh-bar i{display:block;height:100%;background:#fff;border-radius:6px}
+          +#faHomeNew .fh-hero button{background:#fff;color:#1b3fae;min-height:44px;font-weight:600}
+          +#faHomeNew .fh-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}#faHomeNew .fh-chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#faHomeNew .fh-chips button{min-height:48px;padding:6px;font-size:13px;background:var(--glass);color:var(--tx);border:1px solid var(--glass-bd);border-radius:14px}
+          +#faHomeNew .fh-tile{min-height:70px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;text-align:left;background:var(--glass);color:var(--tx);border:1px solid var(--glass-bd);border-radius:18px;padding:14px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+          +#faHomeNew .fh-tile .e{font-size:26px}
+          +#faHomeNew .fh-tile small{color:var(--mu)}
+          +#faHomeNew .fh-live{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;text-align:left;border-radius:18px;padding:12px 14px;color:var(--tx);background:var(--glass);border:1px solid rgba(60,110,255,.55);box-shadow:0 0 22px rgba(60,110,255,.28)}
+          +.fa-row{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;text-align:left;background:var(--glass);color:var(--tx);border:1px solid var(--glass-bd);border-radius:14px;padding:0 14px;margin:0}
+          +.fa-row .c{margin-left:auto;width:26px;height:26px;border-radius:13px;display:grid;place-items:center;background:var(--glass);border:1px solid var(--glass-bd);color:var(--mu);font-size:13px}
+          +#faBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));width:min(520px,calc(100% - 24px));height:64px;z-index:9000;display:none;align-items:center;justify-content:space-around;border-radius:32px;background:var(--bar);border:1px solid var(--glass-bd);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+          +body.fa-has-bar #faBar{display:flex}
+          +#faBar button{background:transparent;color:var(--mu);border:0;border-radius:20px;min-width:52px;min-height:48px;padding:4px 6px;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px}
+          +#faBar button .e{font-size:20px;line-height:1}
+          +#faBar button[aria-current="page"]{color:var(--ac)}
+          +#faBar button.fa-orb{width:64px;height:64px;min-width:64px;margin-top:-26px;border-radius:32px;color:#fff;border:2px solid rgba(255,255,255,.45);background:radial-gradient(circle at 35% 28%,#c3d6ff,#2457e6 66%);box-shadow:0 0 28px rgba(60,110,255,.9),inset 0 1px 3px rgba(255,255,255,.7)}
+          +#faBar button.fa-orb .e{font-size:26px}
+          +#faSheet{position:fixed;inset:0;z-index:8900;background:var(--bg);overflow:auto;padding:max(16px,env(safe-area-inset-top)) 16px 120px}
+          +#faSheet .fs-in{max-width:520px;margin:0 auto;display:grid;gap:10px}
+          +#faSheet h1{margin:4px 0}
+          +#faSheet .fs-seg{display:flex;gap:8px}
+          +#faSheet .fs-seg button{flex:1;min-height:48px;background:var(--glass);color:var(--tx);border:1px solid var(--glass-bd);border-radius:14px}
+          +#faSheet .fs-seg button[aria-pressed="true"]{border-color:var(--ac);box-shadow:0 0 0 2px var(--ac) inset}
+          +`;
+          +
+          +function mkBtn(cls, html, onclick, attrs) {
+          +  const b = document.createElement("button"); b.type = "button"; if (cls) b.className = cls; b.innerHTML = html;
+          +  if (onclick) b.addEventListener("click", onclick);
+          +  if (attrs) for (const k in attrs) b.setAttribute(k, attrs[k]);
+          +  return b;
+          +}
+          +function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+          +function clickId(id) { const n = byId(id); if (n) { n.click(); return true; } return false; }
+          +function onHome(cb) {
+          +  if (byId("hfrenchint")) return cb();
+          +  if (!clickId("faHome")) return;               // other screens have a back-to-Home button
+          +  let tries = 0; const t = setInterval(() => { if (byId("hfrenchint") || ++tries > 40) { clearInterval(t); if (byId("hfrenchint")) cb(); } }, 50);
+          +}
+          +function openFeature(name) { const f = window[name]; if (typeof f === "function") f(); }
+          +
+          +function whichScreen() {
+          +  const a = $app(); if (!a) return "";
+          +  if (byId("hfrenchint")) return want;
+          +  if (byId("faHome")) { const h = (a.querySelector("h1")?.textContent || "").toLowerCase(); return /dictionary|reference|translat/.test(h) ? "dict" : "tutor"; }
+          +  return "";
+          +}
+          +
+          +function homeBlock() {
+          +  const a = $app();
+          +  const nameEl = a.querySelector(".top b");
+          +  const name = nameEl ? nameEl.textContent.trim() : "";
+          +  let done = 0, total = 6, streak = 0;
+          +  for (const c of a.querySelectorAll(".card b")) { const m = /(\d+)\s*\/\s*(\d+)\s*levels/.exec(c.textContent); if (m) { done = +m[1]; total = +m[2]; const s = /(\d+)-day streak/.exec(c.parentElement.textContent); if (s) streak = +s[1]; break; } }
+          +  const root = document.createElement("section"); root.id = "faHomeNew"; root.setAttribute("aria-label", "Home");
+          +  root.innerHTML =
+          +    `<div class="fh-top"><h2 class="fh-hi">Bonjour${name ? ", " + esc(name) : ""} 👋</h2></div>`;
+          +  const acc = mkBtn("fh-acc", "👤", () => clickId("tacc"), { "aria-label": "Account" });
+          +  root.querySelector(".fh-top").appendChild(acc);
+          +  root.appendChild(mkBtn("fh-search", "🔎 <span>Search a French word…</span>", () => openFeature("FAOpenDictionary"), { "aria-label": "Search the dictionary" }));
+          +  const hero = document.createElement("div"); hero.className = "fh-hero";
+          +  hero.innerHTML = `<b>${done} / ${total} levels</b> <span style="opacity:.9;font-size:14px">· 🔥 ${streak}-day streak</span><div class="fh-bar"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></div>`;
+          +  hero.appendChild(mkBtn("", "Continue learning →", () => setTab("learn")));
+          +  root.appendChild(hero);
+          +  root.appendChild(mkBtn("fh-live", `<span style="font-size:28px">🎙️</span><span><b>Talk with Académie</b><br><small style="color:var(--mu)">Live voice lesson with your robot tutor</small></span>`, () => (window.FAOpenLiveTutor || window.FAOpenTutor || (() => {}))(), { id: "faHomeLive" }));
+          +  const grid = document.createElement("div"); grid.className = "fh-grid";
+          +  const tile = (e, t, s, fn) => grid.appendChild(mkBtn("fh-tile", `<span class="e">${e}</span><b>${t}</b><small>${s}</small>`, fn));
+          +  tile("📚", "Learn", "A1 to C2", () => setTab("learn"));
+          +  tile("📖", "Dictionary", "Words, phrases", () => openFeature("FAOpenDictionary"));
+          +  tile("🤖", "AI tutor", "Ask, get corrected", () => openFeature("FAOpenTutor"));
+          +  tile("🗣️", "Speaking lab", "Listen, repeat", () => clickId("hs"));
+          +  root.appendChild(grid);
+          +  const chips = document.createElement("div"); chips.className = "fh-chips";
+          +  const chip = (t, fn) => chips.appendChild(mkBtn("", t, fn));
+          +  chip("🃏 Flashcards", () => clickId("hf"));
+          +  chip("❌ Mistakes", () => clickId("hm"));
+          +  chip("🧭 All features", () => clickId("hhub"));
+          +  root.appendChild(chips);
+          +  return root;
+          +}
+          +
+          +function sync() {
+          +  const a = $app(); if (!a) return;
+          +  const screen = whichScreen();
+          +  const live = byId("faLive");
+          +  document.body.classList.toggle("fa-has-bar", !!screen && !live);
+          +  if (byId("hfrenchint")) {
+          +    if (want === "home") {
+          +      if (!byId("faHomeNew")) a.prepend(homeBlock());
+          +      a.dataset.sec = "home";
+          +    } else { byId("faHomeNew")?.remove(); a.removeAttribute("data-sec"); }
+          +  } else { a.removeAttribute("data-sec"); }
+          +  const bar = byId("faBar");
+          +  if (bar) bar.querySelectorAll("button[data-tab]").forEach(b => { if (b.dataset.tab === screen) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+          +}
+          +function setTab(t) {
+          +  want = t === "learn" ? "learn" : "home";
+          +  closeSheet();
+          +  if (byId("hfrenchint")) { sync(); window.scrollTo(0, 0); } else onHome(() => { sync(); window.scrollTo(0, 0); });
+          +}
+          +
+          +function closeSheet() { restoreCredits(); if (sheet) { sheet.remove(); sheet = null; } }
+          +function restoreCredits() { const c = byId("lexique-credits"); if (c) { c.classList.remove("fa-open"); document.body.appendChild(c); } }
+          +function renderSheet() {
+          +  if (!sheet) return;
+          +  const t = savedTheme();
+          +  const inner = sheet.querySelector(".fs-in"); restoreCredits(); inner.textContent = "";
+          +  const h = document.createElement("h1"); h.textContent = "More"; inner.appendChild(h);
+          +  const card = document.createElement("div"); card.className = "card"; card.innerHTML = `<b>Appearance</b><p class="mu" style="margin:4px 0 10px">Classic keeps the navy look. White is a light theme. Your choice is remembered on this device.</p>`;
+          +  const seg = document.createElement("div"); seg.className = "fs-seg";
+          +  seg.appendChild(mkBtn("", "🌙 Classic", () => setTheme("classic"), { "aria-pressed": String(t === "classic"), id: "faThemeClassic" }));
+          +  seg.appendChild(mkBtn("", "☀️ White", () => setTheme("white"), { "aria-pressed": String(t === "white"), id: "faThemeWhite" }));
+          +  card.appendChild(seg); inner.appendChild(card);
+          +  const row = (e, label, fn, id) => inner.appendChild(mkBtn("fa-row", `<span>${e}</span><span>${label}</span><span class="c">›</span>`, fn, id ? { id } : null));
+          +  row("🧭", "All features", () => { closeSheet(); onHome(() => clickId("hhub")); });
+          +  row("👤", "Account", () => { closeSheet(); onHome(() => clickId("tacc")); });
+          +  if (byId("tinst")) row("📲", "Install the app", () => { closeSheet(); clickId("tinst"); });
+          +  row("ℹ️", "About and sources", () => showAbout(), "faAboutRow");
+          +  const x = mkBtn("", "Close", closeSheet, { id: "faSheetClose" }); x.className = "g"; x.style.minHeight = "48px"; inner.appendChild(x);
+          +}
+          +function showAbout() {
+          +  const inner = sheet.querySelector(".fs-in"); inner.textContent = "";
+          +  const h = document.createElement("h1"); h.textContent = "About and sources"; inner.appendChild(h);
+          +  const p = document.createElement("p"); p.className = "mu"; p.textContent = "Word data, licences and credits for the dictionary and lessons."; inner.appendChild(p);
+          +  const c = byId("lexique-credits"); if (c) { c.classList.add("fa-open"); inner.appendChild(c); }
+          +  const x = mkBtn("g", "← Back", () => renderSheet(), { id: "faAboutBack" }); x.style.minHeight = "48px"; inner.appendChild(x);
+          +}
+          +function openMore() {
+          +  if (sheet) { closeSheet(); return; }
+          +  sheet = document.createElement("div"); sheet.id = "faSheet"; sheet.setAttribute("role", "dialog"); sheet.setAttribute("aria-label", "More");
+          +  const inner = document.createElement("div"); inner.className = "fs-in"; sheet.appendChild(inner);
+          +  document.body.appendChild(sheet); renderSheet();
+          +}
+          +
+          +function buildBar() {
+          +  if (byId("faBar")) return;
+          +  const bar = document.createElement("nav"); bar.id = "faBar"; bar.setAttribute("aria-label", "Main");
+          +  const add = (tab, e, label, fn, cls) => bar.appendChild(mkBtn(cls || "", `<span class="e">${e}</span><span>${label}</span>`, fn, { "data-tab": tab, "aria-label": label }));
+          +  add("home", "🏠", "Home", () => setTab("home"));
+          +  add("learn", "📚", "Learn", () => setTab("learn"));
+          +  add("live", "🎙️", "Académie", () => { closeSheet(); (window.FAOpenLiveTutor || window.FAOpenTutor || (() => {}))(); }, "fa-orb");
+          +  add("dict", "📖", "Words", () => { closeSheet(); onHome(() => openFeature("FAOpenDictionary")); });
+          +  add("more", "⋯", "More", openMore);
+          +  document.body.appendChild(bar);
+          +}
+          +
+          +function init() {
+          +  applyTheme(savedTheme());
+          +  if (!byId("faShellCss")) { const s = document.createElement("style"); s.id = "faShellCss"; s.textContent = CSS; document.head.appendChild(s); }
+          +  buildBar();
+          +  const a = $app();
+          +  let queued = false;
+          +  const run = () => { queued = false; try { sync(); } catch {} };
+          +  const mo = new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(run); } });
+          +  if (a) mo.observe(a, { childList: true });
+          +  mo.observe(document.body, { childList: true });
+          +  run();
+          +}
+          +window.FAShell = { tab: t => { if (byId("hfrenchint")) setTab(t); }, theme: setTheme, openMore };
+          +if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+          diff --git a/index.html b/index.html
+          index a12bdea..1d7847f 100644
+          --- a/index.html
+          +++ b/index.html
+          @@ -2,6 +2,7 @@
+           <html lang="en"><head><meta charset="utf-8"><title>Académie Française – Learn French</title>
+           <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#1d4ed8"><link rel="apple-touch-icon" href="/icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Académie"><meta name="mobile-web-app-capable" content="yes">
+           <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+          +<script>try{var t=localStorage.getItem("fa_theme")==="white";document.documentElement.dataset.theme=t?"light":"dark";document.documentElement.dataset.faTheme=t?"white":"classic"}catch(e){document.documentElement.dataset.theme="dark"}</script>
+           <style>
+           :root{--bg:#f7f5f0;--card:#fff;--tx:#1d2433;--mu:#6b7280;--ac:#1d4ed8;--ok:#15803d;--bad:#b91c1c;--bd:#e5e1d8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+           @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10141c;--card:#1a2030;--tx:#eef1f7;--mu:#98a2b3;--ac:#6b9bff;--ok:#4ade80;--bad:#f87171;--bd:#2a3246}}
+          @@ -832,7 +833,7 @@ function boot(){if("serviceWorker" in navigator&&/^https?:/.test(location.protoc
+             else if(guestOk()){view="home";render()}else{let seen=null;try{seen=localStorage.getItem("fa_seen")}catch(e){}view=seen?"auth":"landing";render()}}
+           boot();
+ 
+          -</script><script type="module" src="/features/app-hub.mjs"></script><script type="module" src="/features/tutor-live.mjs"></script><script type="module" src="/features/french-intelligence-compat.mjs"></script><script src="/features/ai-classroom.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>AI Tutor and Dictionary could not load their feature script. Please reload this page or open it in Chrome.</div>')"></script><script src="/features/live-voice.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>Live Conversation could not load its voice module. Please reload this page.</div>')"></script><footer id="lexique-credits" aria-labelledby="lexique-credits-title" style="box-sizing:border-box;max-width:1120px;width:calc(100% - 32px);margin:24px auto 36px;padding:18px 20px;border:1px solid rgba(127,127,127,.28);border-radius:14px;font-size:14px;line-height:1.6;color:inherit">
+          +</script><script type="module" src="/features/app-hub.mjs"></script><script type="module" src="/features/tutor-live.mjs"></script><script type="module" src="/features/ui-shell.mjs"></script><script type="module" src="/features/french-intelligence-compat.mjs"></script><script src="/features/ai-classroom.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>AI Tutor and Dictionary could not load their feature script. Please reload this page or open it in Chrome.</div>')"></script><script src="/features/live-voice.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>Live Conversation could not load its voice module. Please reload this page.</div>')"></script><footer id="lexique-credits" aria-labelledby="lexique-credits-title" style="box-sizing:border-box;max-width:1120px;width:calc(100% - 32px);margin:24px auto 36px;padding:18px 20px;border:1px solid rgba(127,127,127,.28);border-radius:14px;font-size:14px;line-height:1.6;color:inherit">
+             <h2 id="lexique-credits-title" style="font-size:1rem;margin:0 0 8px">Credits &amp; data licence</h2>
+             <p style="margin:0 0 8px">Vocabulary data adapted from <a href="https://www.lexique.org/" target="_blank" rel="noopener noreferrer">Lexique 3.83</a>, by Boris New and Christophe Pallier. Lexique-derived lexical data is licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)</a>.</p>
+             <p style="margin:0 0 8px">The built-in Stage A dictionary contains 3,000 imported lemmas with English glosses from the <a href="https://kaikki.org/dictionary/French/" target="_blank" rel="noopener noreferrer">kaikki.org French extract of English Wiktionary</a> (Wiktionary dump 2026-10-01; extract 2026-10-30). Entries are selected by Lexique 3.83 combined books-and-films lemma frequency, filtered to nouns, verbs, adjectives and adverbs, and marked as imported. Changes made: up to three English glosses per entry were cleaned of source markup and capped at 90 characters; selected feminine and plural forms were retained; no example sentences were imported. The adapted Wiktionary-derived data is shared under CC BY-SA 4.0 with source attribution, a licence link, modification notice and share-alike terms.</p>
+          diff --git a/scripts/check-app-hub.browser.mjs b/scripts/check-app-hub.browser.mjs
+          index 1c18884..62dbbe0 100644
+          --- a/scripts/check-app-hub.browser.mjs
+          +++ b/scripts/check-app-hub.browser.mjs
+          @@ -9,6 +9,7 @@ async function home(page) {
+             await page.goto(base, { waitUntil: "networkidle" });
+             await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup, { timeout: 20000 });
+             if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+          +  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+             await page.locator("#hhub").waitFor({ timeout: 10000 });
+           }
+           for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360, h: 800 }]) {
+          diff --git a/scripts/check-dictionary-builtin-french.browser.mjs b/scripts/check-dictionary-builtin-french.browser.mjs
+          index 594405a..cdcc325 100644
+          --- a/scripts/check-dictionary-builtin-french.browser.mjs
+          +++ b/scripts/check-dictionary-builtin-french.browser.mjs
+          @@ -12,6 +12,7 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360,
+             await page.goto(base, { waitUntil: "networkidle" });
+             await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup, { timeout: 20000 });
+             if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+          +  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+             await page.locator("#hfrenchint").first().click();
+             await page.locator('[data-fitab="dict"]').click();
+             await page.locator("#fiWord").waitFor({ state: "visible" });
+          diff --git a/scripts/check-dictionary-e1.browser.mjs b/scripts/check-dictionary-e1.browser.mjs
+          index 560dcb8..05f05a6 100644
+          --- a/scripts/check-dictionary-e1.browser.mjs
+          +++ b/scripts/check-dictionary-e1.browser.mjs
+          @@ -19,6 +19,7 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360,
+             await page.goto(base, { waitUntil: "networkidle" });
+             await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup, { timeout: 20000 });
+             if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+          +  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+             await page.locator("#hfrenchint").first().click();
+             await page.locator('[data-fitab="dict"]').click();
+             await page.locator("#fiWord").waitFor({ state: "visible" });
+          diff --git a/scripts/check-dictionary-phrases.browser.mjs b/scripts/check-dictionary-phrases.browser.mjs
+          index 307754c..39b1381 100644
+          --- a/scripts/check-dictionary-phrases.browser.mjs
+          +++ b/scripts/check-dictionary-phrases.browser.mjs
+          @@ -13,6 +13,7 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360,
+             await page.goto(base, { waitUntil: "networkidle" });
+             await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup, { timeout: 20000 });
+             if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+          +  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+             await page.locator("#hfrenchint").first().click();
+             await page.locator('[data-fitab="dict"]').click();
+             await page.locator("#fiWord").waitFor({ state: "visible" });
+          diff --git a/scripts/check-dictionary-practice.browser.mjs b/scripts/check-dictionary-practice.browser.mjs
+          index a7d6027..e946256 100644
+          --- a/scripts/check-dictionary-practice.browser.mjs
+          +++ b/scripts/check-dictionary-practice.browser.mjs
+          @@ -10,6 +10,7 @@ async function openDictionary(page) {
+             await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup && typeof window.say === "function", { timeout: 20000 });
+             await page.evaluate(() => { window.__said = []; window.say = (t, r) => window.__said.push([t, r]); });
+             if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+          +  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+             await page.locator("#hfrenchint").first().click();
+             await page.locator('[data-fitab="dict"]').click();
+             await page.locator(".fi-practice summary").waitFor({ timeout: 10000 });
+          diff --git a/scripts/check-dictionary-pronunciation.browser.mjs b/scripts/check-dictionary-pronunciation.browser.mjs
+          index 49e9c1a..7a1ad3f 100644
+          --- a/scripts/check-dictionary-pronunciation.browser.mjs
+          +++ b/scripts/check-dictionary-pronunciation.browser.mjs
+          @@ -13,6 +13,7 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360,
+             await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup && typeof window.say === "function", { timeout: 20000 });
+             await page.evaluate(() => { window.__said = []; window.say = (t, r) => window.__said.push([t, r]); });
+             if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+          +  await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+             await page.locator("#hfrenchint").first().click();
+             await page.locator('[data-fitab="dict"]').click();
+             await page.locator("#fiWord").waitFor({ state: "visible" });
+          diff --git a/scripts/check-dictionary-stage-a.browser.mjs b/scripts/check-dictionary-stage-a.browser.mjs
+          index d4ee67c..a7e4e42 100644
+          --- a/scripts/check-dictionary-stage-a.browser.mjs
+          +++ b/scripts/check-dictionary-stage-a.browser.mjs
+          @@ -23,6 +23,7 @@ try{
+               await page.goto(baseURL,{waitUntil:"networkidle",timeout:30000});
+               await page.waitForFunction(()=>!!window.FrenchIntelligenceCore?.lookup,{timeout:20000});
+               if(await page.locator("#hfrenchint").count()===0)await page.locator("#lgo").click();
+          +    await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+               await page.locator("#hfrenchint").first().click();
+               await page.locator('[data-fitab="dict"]').click();
+               await page.locator("#fiWord").waitFor({state:"visible",timeout:15000});
+          @@ -94,6 +95,7 @@ try{
+                 await page.reload({waitUntil:"domcontentloaded",timeout:30000});
+                 await page.waitForFunction(()=>!!window.FrenchIntelligenceCore?.lookup,{timeout:20000});
+                 if(await page.locator("#hfrenchint").count()===0)await page.locator("#lgo").click();
+          +      await page.waitForTimeout(200); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+                 await page.locator("#hfrenchint").first().click();
+                 await page.locator('[data-fitab="dict"]').click();
+                 await page.locator("#fiWord").waitFor({state:"visible"});
+          diff --git a/scripts/check-french-intelligence.browser.mjs b/scripts/check-french-intelligence.browser.mjs
+          index 79d64b3..913a882 100644
+          --- a/scripts/check-french-intelligence.browser.mjs
+          +++ b/scripts/check-french-intelligence.browser.mjs
+          @@ -111,6 +111,7 @@ try {
+               if (await page.locator("#hfrenchint").count() === 0) {
+                 await page.locator("#lgo").click();
+               }
+          +    await page.waitForFunction(() => document.getElementById("hfrenchint")); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+               await page.locator("#hfrenchint").first().click();
+               await page.getByRole("heading", { name: /French Intelligence/ }).waitFor();
+               await page.waitForFunction(() => {
+          @@ -275,6 +276,7 @@ try {
+               await page.locator("#fiAnswer .fi-output").getByText(/I need help/i).first().waitFor();
+ 
+               await page.locator("#fiHome").click();
+          +    await page.waitForFunction(() => document.getElementById("hfrenchint")); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+               await page.locator("#hfrenchint").first().waitFor({ state: "visible" });
+               assert.equal(await page.locator("#hfrenchint").count(), 1, "Home screen must render exactly one French Intelligence entry point");
+ 
+          @@ -336,6 +338,7 @@ try {
+             }, { expectedCacheVersion: swCacheVersion, requiredPaths: requiredPrecachePaths });
+             if (await offlinePage.locator("#lgo").count()) await offlinePage.locator("#lgo").click();
+             if (await offlinePage.locator("#hfrenchint").count() === 0) throw new Error("Could not enter home before offline test");
+          +  await offlinePage.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+             await offlinePage.locator("#hfrenchint").first().click();
+             await offlinePage.getByRole("heading", { name: /French Intelligence/ }).waitFor();
+             await offlinePage.locator('[data-fitab="dict"]').click();
+          @@ -355,7 +358,9 @@ try {
+             await offlinePage.locator("#fiRules").getByText(/Negation/i).first().waitFor();
+             await offlineContext.setOffline(true);
+             await offlinePage.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
+          +  await offlinePage.waitForFunction(() => document.getElementById("hfrenchint")); await offlinePage.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+             await offlinePage.locator("#hfrenchint").first().waitFor({ state: "visible", timeout: 15000 });
+          +  await offlinePage.waitForFunction(() => document.getElementById("hfrenchint")); await offlinePage.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+             await offlinePage.locator("#hfrenchint").first().click();
+             await offlinePage.getByRole("heading", { name: /French Intelligence/ }).waitFor();
+             await offlinePage.locator('[data-fitab="dict"]').click();
+          diff --git a/scripts/check-tutor-live.browser.mjs b/scripts/check-tutor-live.browser.mjs
+          index 607cfd4..74aee71 100644
+          --- a/scripts/check-tutor-live.browser.mjs
+          +++ b/scripts/check-tutor-live.browser.mjs
+          @@ -11,6 +11,7 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360,
+             await page.goto(base, { waitUntil: "networkidle" });
+             await page.waitForFunction(() => !!window.FrenchIntelligenceCore?.lookup, { timeout: 20000 });
+             if (await page.locator("#hfrenchint").count() === 0) await page.locator("#lgo").click();
+          +  await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+             await page.locator("#hlive").waitFor({ timeout: 10000 });
+             check(await page.locator("#hlive").count() === 1, vp.n + " Home has one Académie live button");
+             check(await page.evaluate(() => typeof window.FAOpenLiveTutor === "function" && typeof window.FALiveVoice?.start === "function"), vp.n + " the room and the voice engine are both loaded");
+          diff --git a/scripts/check-tutor-live.mjs b/scripts/check-tutor-live.mjs
+          index c449915..a9f96e1 100644
+          --- a/scripts/check-tutor-live.mjs
+          +++ b/scripts/check-tutor-live.mjs
+          @@ -8,9 +8,11 @@ const ai = readFileSync("features/ai-classroom.js", "utf8");
+           const sw = readFileSync("sw.js", "utf8");
+           const core = JSON.parse(sw.match(/CORE=(\[[^\]]*\])/)[1]);
+           check(core.filter(x => x === "/features/tutor-live.mjs").length === 1, "sw.js caches the live room file exactly once");
+          +check(core.filter(x => x === "/features/ui-shell.mjs").length === 1, "sw.js caches the UI shell exactly once");
+          +check(readFileSync("index.html", "utf8").includes('src="/features/ui-shell.mjs"') && /fa_theme/.test(readFileSync("index.html", "utf8")), "index.html loads the UI shell and sets the saved theme before painting");
+           check(core.includes("/features/live-voice.js"), "sw.js still caches the voice engine");
+           check(new Set(core).size === core.length, "sw.js CORE has no duplicate entries");
+          -check(Number(sw.match(/const V="fa-v(\d+)"/)[1]) >= 56, "sw.js version was bumped");
+          +check(Number(sw.match(/const V="fa-v(\d+)"/)[1]) >= 57, "sw.js version was bumped");
+           check(readFileSync("index.html", "utf8").includes('src="/features/tutor-live.mjs"'), "index.html loads the live room");
+           check(lv.includes("window.FALiveVoice") && lv.includes("fa-live-state"), "the voice engine exposes start, stop and state events");
+           check(/function mount\(\) \{[^}]*return;/.test(lv), "the engine no longer adds its own panel to the tutor page");
+          diff --git a/scripts/check-tutor-renderer.mjs b/scripts/check-tutor-renderer.mjs
+          index a6ca9f1..bc6ab24 100644
+          --- a/scripts/check-tutor-renderer.mjs
+          +++ b/scripts/check-tutor-renderer.mjs
+          @@ -222,7 +222,7 @@ try {
+             const fixture = '<main class="w">' +
+               '<div id="faTutorMessages"><div class="card"><div class="fa-answer">' + oneLineHtml + mobileProductionHtml + mobileFourColumnHtml + multiLineHtml + missingSeparatorHtml + '</div>' +
+               '<p class="fa-tutor-answer-note" role="note">' + noteText + '</p></div></div>' +
+          -    '<footer id="lexique-credits" style="box-sizing:border-box;max-width:1120px;width:calc(100% - 32px);margin:24px auto;padding:18px 20px;border:1px solid rgba(127,127,127,.28);border-radius:14px">' +
+          +    '<footer id="lexique-credits" class="fa-open" style="box-sizing:border-box;max-width:1120px;width:calc(100% - 32px);margin:24px auto;padding:18px 20px;border:1px solid rgba(127,127,127,.28);border-radius:14px">' +
+               '<a href="https://www.lexique.org/">Lexique</a> <a href="https://creativecommons.org/licenses/by-sa/4.0/">Licence</a></footer>' +
+               '<section class="card fa-dictionary-entry"><section class="fa-references-attribution"><h3>References and attribution</h3>' +
+               '<a href="https://example.com/reference">Reference</a> <a href="https://example.com/attribution">Attribution</a></section>' +
+          diff --git a/scripts/check-ui-shell.browser.mjs b/scripts/check-ui-shell.browser.mjs
+          new file mode 100644
+          index 0000000..b7a9fe4
+          --- /dev/null
+          +++ b/scripts/check-ui-shell.browser.mjs
+          @@ -0,0 +1,63 @@
+          +// Browser check: theme switch, floating tab bar, compartment Home and More sheet.
+          +import { chromium } from "playwright";
+          +const base = process.env.FRENCH_ACADEMY_URL || "http://127.0.0.1:4173";
+          +const shots = process.env.FA_SHOTS || "";
+          +const browser = await chromium.launch({ headless: true });
+          +let failed = 0;
+          +const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!ok) failed++; };
+          +const bg = page => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+          +for (const vp of [{ n: "phone-360", w: 360, h: 740 }, { n: "desktop", w: 1280, h: 860 }]) {
+          +  // The phone is set to LIGHT: the app must still open in the navy Classic look.
+          +  const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h }, colorScheme: "light", serviceWorkers: "block" });
+          +  const page = await ctx.newPage();
+          +  const errors = []; page.on("pageerror", e => errors.push(e.message));
+          +  await page.goto(base, { waitUntil: "networkidle" });
+          +  await page.locator("#lgo").click();
+          +  await page.locator("#faHomeNew").waitFor({ timeout: 10000 });
+          +  check(await page.evaluate(() => document.documentElement.dataset.faTheme) === "classic", vp.n + " opens in Classic even when the phone is light");
+          +  const dark = await page.evaluate(() => { const c = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(); return c; });
+          +  check(dark === "#10141c", vp.n + " navy background colour is unchanged (" + dark + ")");
+          +  check(await page.locator("#faBar").isVisible(), vp.n + " the floating tab bar is visible on Home");
+          +  check(await page.locator("#faBar button").count() === 5, vp.n + " the bar has five buttons");
+          +  const sizes = await page.locator("#faBar button").evaluateAll(bs => bs.map(b => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); }));
+          +  check(sizes.every(s => s >= 44), vp.n + " every bar button is at least 44px");
+          +  check(await page.locator("#faHomeNew").isVisible() && !(await page.locator("#hfrenchint").isVisible()), vp.n + " Home shows compartments, not the long list");
+          +  const h = await page.evaluate(() => document.documentElement.scrollHeight);
+          +  check(h <= vp.h * 1.9, vp.n + " Home is short enough (" + h + "px)");
+          +  if (shots) await page.screenshot({ path: shots + "/home-" + vp.n + ".png" });
+          +  await page.locator('#faBar [data-tab="learn"]').click();
+          +  await page.locator("#hfrenchint").waitFor({ state: "visible" });
+          +  check(await page.locator("#faHomeNew").count() === 0, vp.n + " Learn tab shows the levels");
+          +  await page.locator('#faBar [data-tab="home"]').click();
+          +  await page.locator("#faHomeNew").waitFor();
+          +  check(true, vp.n + " Home tab returns to the compartments");
+          +  await page.locator('#faBar [data-tab="more"]').click();
+          +  await page.locator("#faSheet").waitFor();
+          +  await page.locator("#faThemeWhite").click();
+          +  check(await page.evaluate(() => document.documentElement.dataset.faTheme) === "white", vp.n + " White switch applies");
+          +  const wbg = await bg(page);
+          +  check(wbg !== "rgb(16, 20, 28)", vp.n + " the White theme changes the background (" + wbg + ")");
+          +  if (shots) await page.screenshot({ path: shots + "/more-white-" + vp.n + ".png" });
+          +  await page.reload({ waitUntil: "networkidle" });
+          +  check(await page.evaluate(() => document.documentElement.dataset.faTheme) === "white", vp.n + " White is remembered after a reload");
+          +  await page.evaluate(() => window.FAShell.theme("classic"));
+          +  check(await page.evaluate(() => document.documentElement.dataset.faTheme) === "classic", vp.n + " Classic switch applies");
+          +  // licences hidden by default, reachable under About and sources
+          +  await page.evaluate(() => { const c = document.getElementById("lexique-credits"); return c && (document.body.dataset.x = getComputedStyle(c).display); });
+          +  check(await page.evaluate(() => document.body.dataset.x) === "none", vp.n + " licence text is hidden on the main screens");
+          +  await page.locator('#faBar [data-tab="more"]').click();
+          +  await page.locator("#faAboutRow").click();
+          +  check(await page.locator("#lexique-credits").isVisible(), vp.n + " About and sources shows the licences");
+          +  check(await page.locator("#lexique-credits a").count() >= 3, vp.n + " the credit links are still there");
+          +  await page.locator("#faAboutBack").click(); await page.locator("#faSheetClose").click();
+          +  check(await page.locator("#faSheet").count() === 0, vp.n + " the More sheet closes");
+          +  // orb opens the live tutor (signed out: asks to sign in, no crash)
+          +  await page.locator('#faBar [data-tab="home"]').click();
+          +  await page.locator('#faBar [data-tab="live"]').click();
+          +  await page.waitForTimeout(400);
+          +  check(await page.locator("#faLive").count() === 0, vp.n + " the Académie orb does not open the room when signed out");
+          +  check(errors.length === 0, vp.n + " no page errors " + errors.join("|"));
+          +  await ctx.close();
+          +}
+          +await browser.close();
+          +process.exit(failed ? 1 : 0);
+          diff --git a/sw.js b/sw.js
+          index 31a751d..4f0a24f 100644
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,4 +1,4 @@
+          -const V="fa-v56",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+          +const V="fa-v57",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+           self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
+           self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&k!==AUD).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+           async function ranged(req,res){const h=req.headers.get("range");if(!h)return res;const b=await res.arrayBuffer(),m=/bytes=(\d+)-(\d*)/.exec(h);if(!m)return res;const s=+m[1],e=m[2]?Math.min(+m[2],b.byteLength-1):b.byteLength-1;
+          UI1_PATCH_EOF
+          git apply --check /tmp/ui1.patch
+          git apply --index /tmp/ui1.patch
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | wc -l)" -eq 15
+          cp features/ui-shell.mjs /tmp/x.mjs; node --check /tmp/x.mjs
+          cp scripts/check-ui-shell.browser.mjs /tmp/x.mjs; node --check /tmp/x.mjs
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-tutor-live.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Generate isolated test runtime configuration
+        env:
+          FA_SUPABASE_URL: https://ci-placeholder.supabase.co
+          FA_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+        run: node scripts/build-runtime-config.mjs
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173 BASE_URL=http://127.0.0.1:4173
+          for s in check-ui-shell.browser check-tutor-live-engine.browser check-tutor-live.browser check-live-voice-browser check-app-hub.browser check-tutor-retry-browser check-dictionary-stage-a.browser check-french-intelligence.browser check-french-intelligence.ui-parity check-tutor-renderer check-dictionary-practice.browser check-dictionary-phrases.browser check-dictionary-pronunciation.browser check-dictionary-e1.browser check-dictionary-builtin-french.browser; do
+            echo "== $s"; node scripts/$s.mjs
+          done
+
+      - name: Commit and push to the same preview branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'App: redesign stage 1, Classic/White theme, floating tab bar and new Home (generated)'
+          git push origin HEAD:refs/heads/feat/academie-gemini-live
