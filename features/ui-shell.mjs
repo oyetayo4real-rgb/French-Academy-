@@ -69,12 +69,17 @@ function onHome(cb) {
   if (!clickId("faHome")) return;               // other screens have a back-to-Home button
   let tries = 0; const t = setInterval(() => { if (byId("hfrenchint") || ++tries > 40) { clearInterval(t); if (byId("hfrenchint")) cb(); } }, 50);
 }
+// The main dictionary is the built-in French-first dictionary (French Intelligence, Dictionary tab).
+function openDictionary() {
+  if (!clickId("hfrenchint")) return;
+  let tries = 0; const t = setInterval(() => { const tab = document.querySelector('[data-fitab="dict"]'); if (tab) { clearInterval(t); tab.click(); } else if (++tries > 40) clearInterval(t); }, 100);
+}
 function openFeature(name) { const f = window[name]; if (typeof f === "function") f(); }
 
 function whichScreen() {
   const a = $app(); if (!a) return "";
   if (byId("hfrenchint")) return want;
-  if (byId("faHome")) { const h = (a.querySelector("h1")?.textContent || "").toLowerCase(); return /dictionary|reference|translat/.test(h) ? "dict" : "tutor"; }
+  if (byId("faHome")) { const h = (a.querySelector("h1")?.textContent || "").toLowerCase(); return /translation/.test(h) ? "tutor" : "tutor"; }
   return "";
 }
 
@@ -89,7 +94,7 @@ function homeBlock() {
     `<div class="fh-top"><h2 class="fh-hi">Bonjour${name ? ", " + esc(name) : ""} 👋</h2></div>`;
   const acc = mkBtn("fh-acc", "👤", () => clickId("tacc"), { "aria-label": "Account" });
   root.querySelector(".fh-top").appendChild(acc);
-  root.appendChild(mkBtn("fh-search", "🔎 <span>Search a French word…</span>", () => openFeature("FAOpenDictionary"), { "aria-label": "Search the dictionary" }));
+  root.appendChild(mkBtn("fh-search", "🔎 <span>Search a French word…</span>", openDictionary, { "aria-label": "Search the dictionary" }));
   const hero = document.createElement("div"); hero.className = "fh-hero";
   hero.innerHTML = `<b>${done} / ${total} levels</b> <span style="opacity:.9;font-size:14px">· 🔥 ${streak}-day streak</span><div class="fh-bar"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></div>`;
   hero.appendChild(mkBtn("", "Continue learning →", () => setTab("learn")));
@@ -98,14 +103,14 @@ function homeBlock() {
   const grid = document.createElement("div"); grid.className = "fh-grid";
   const tile = (e, t, s, fn) => grid.appendChild(mkBtn("fh-tile", `<span class="e">${e}</span><b>${t}</b><small>${s}</small>`, fn));
   tile("📚", "Learn", "A1 to C2", () => setTab("learn"));
-  tile("📖", "Dictionary", "Words, phrases", () => openFeature("FAOpenDictionary"));
+  tile("📖", "Dictionary", "Words, phrases", openDictionary);
+  tile("🌐", "Translate", "French and English", () => openFeature("FAOpenDictionary"));
   tile("🤖", "AI tutor", "Ask, get corrected", () => openFeature("FAOpenTutor"));
-  tile("🗣️", "Speaking lab", "Listen, repeat", () => clickId("hs"));
   root.appendChild(grid);
   const chips = document.createElement("div"); chips.className = "fh-chips";
   const chip = (t, fn) => chips.appendChild(mkBtn("", t, fn));
   chip("🃏 Flashcards", () => clickId("hf"));
-  chip("❌ Mistakes", () => clickId("hm"));
+  chip("🗣️ Speaking", () => clickId("hs"));
   chip("🧭 All features", () => clickId("hhub"));
   root.appendChild(chips);
   return root;
@@ -171,7 +176,7 @@ function buildBar() {
   add("home", "🏠", "Home", () => setTab("home"));
   add("learn", "📚", "Learn", () => setTab("learn"));
   add("live", "🎙️", "Académie", () => { closeSheet(); (window.FAOpenLiveTutor || window.FAOpenTutor || (() => {}))(); }, "fa-orb");
-  add("dict", "📖", "Words", () => { closeSheet(); onHome(() => openFeature("FAOpenDictionary")); });
+  add("dict", "📖", "Words", () => { closeSheet(); onHome(openDictionary); });
   add("more", "⋯", "More", openMore);
   document.body.appendChild(bar);
 }

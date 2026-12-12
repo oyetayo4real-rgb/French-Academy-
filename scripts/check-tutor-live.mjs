@@ -21,5 +21,7 @@ check(!ai.includes("FATutorLive"), "ai-classroom.js has no extra voice bridge");
 check(room.includes("FALiveVoice") && room.includes("faLiveTranscript") && room.includes("faLiveStart"), "the room drives the engine through its own controls");
 check(!/SpeechRecognition|speechSynthesis|FATutorLive|getUserMedia|WebSocket/.test(room), "the room has no voice logic of its own");
 check(readFileSync("features/app-hub.mjs", "utf8").includes("Live tutor"), "the All features page lists the live conversation");
+check(!/faDictMode|Dictionary lookup|Sources: Wiktionnaire|faDictSourceLinks\(\)/.test(ai.slice(ai.indexOf("function faDictionaryView"), ai.indexOf("async function faLessonRequest"))), "the AI screen is translation only: no dictionary mode, output or source list");
+check(/<h1>🌐 Translation<\/h1>/.test(ai), "the AI screen is titled Translation");
 check(!/Léo/.test(room + lv + ai), "the bot is called Académie everywhere");
 process.exit(failed ? 1 : 0);

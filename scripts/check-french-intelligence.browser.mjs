@@ -291,7 +291,7 @@ try {
     await page.locator("#hdict").click();
     await page.locator("#app").getByText(/sign in/i).first().waitFor();
     await page.evaluate(() => window.FADictionaryView());
-    await page.getByRole("heading", { name: /French reference dictionary/i }).waitFor();
+    await page.getByRole("heading", { name: /Translation/i }).waitFor();
     await page.locator("#faSignIn").waitFor();
     console.log(`PASS ${profile.name}: existing Tutor and Dictionary home entry points, unauthenticated feature views render without console errors`);
     console.log(`PASS ${profile.name}: open, all six tabs, dictionary, translation, conjugation, grammar, input edge cases, XSS inputs`);

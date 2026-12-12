@@ -614,28 +614,25 @@
       section('References and attribution', sources, '', 'fa-references-attribution') +
       '</div>';
   }
+  // AI translation screen (the old dictionary lookup and its source links were removed; the built-in
+  // French dictionary lives under French Intelligence).
   function faDictionaryView() {
-    if (!AUTH || !AUTH.user) { $.innerHTML = '<button class="g" id="faHome">← Home</button><h1>📖 French reference dictionary</h1><div class="card"><p>Sign in to use the dictionary and translator.</p><button id="faSignIn" style="width:100%">Sign in / Create account</button></div>'; return; }
+    if (!AUTH || !AUTH.user) { $.innerHTML = '<button class="g" id="faHome">← Home</button><h1>🌐 Translation</h1><div class="card"><p>Sign in to use the AI translator.</p><button id="faSignIn" style="width:100%">Sign in / Create account</button></div>'; return; }
     let output = '', result = FA_DICT.result;
-    if (result && FA_DICT.mode === 'translate' && result.text) output = '<div class="card"><h2>Translation</h2><div style="white-space:pre-wrap">' + faSafe(result.text) + '</div></div>';
-    else if (result && result.data) output = faDictHtml(result.data);
-    else if (result && result.error) output = '<div class="card"><h2>Dictionary lookup unavailable</h2><p>' + faSafe(result.message || 'The lookup could not be completed.') + '</p><p class="mu">You can still open the reference links below. A failed lookup is not presented as a dictionary definition.</p></div>';
-    else if (result && result.error === 'not_found') output = '<div class="card">No structured lexical entry was returned. Use the reference links below to compare the sources.</div>';
-    $.innerHTML = (typeof topbar === 'function' ? topbar() : '') + '<button class="g" id="faHome">← Home</button><h1>📖 French Modern Dictionary</h1><p class="mu">Built-in dictionary: definitions, parts of speech, examples and usage notes displayed here. No need to leave the app.</p><div class="card"><label for="faDictMode"><b>Tool</b></label><select id="faDictMode" class="inp"><option value="dict"' + (FA_DICT.mode === 'dict' ? ' selected' : '') + '>Dictionary lookup</option><option value="translate"' + (FA_DICT.mode === 'translate' ? ' selected' : '') + '>AI translation (requires provider setup)</option></select><input class="inp" id="faDictInput" value="' + escA(FA_DICT.query) + '" placeholder="French or English word / expression…"><button id="faDictLookup" style="width:100%"' + (FA_DICT.pending ? ' disabled' : '') + '>' + (FA_DICT.pending ? 'Searching dictionary…' : 'Search dictionary') + '</button>' + (FA_DICT.error ? '<div class="err">' + faSafe(FA_DICT.error) + '</div>' : '') + '</div>' + output + (FA_DICT.query && FA_DICT.mode === 'dict' ? faDictSourceLinks() : '') + '<div class="card"><p class="mu">Sources: Wiktionnaire (CC BY-SA), Académie française (progressively updated 10th edition), CNRTL/TLFi (historical reference). This UI links to sources; it does not imply an API affiliation with the Académie or ATILF.</p></div>';
+    if (result && result.text) output = '<div class="card" id="faTranslateOut"><h2>Translation</h2><div style="white-space:pre-wrap;line-height:1.7">' + faSafe(result.text) + '</div></div>';
+    else if (result && result.error) output = '<div class="card"><h2>Translation unavailable</h2><p>' + faSafe(result.message || 'The translation could not be completed.') + '</p></div>';
+    $.innerHTML = (typeof topbar === 'function' ? topbar() : '') + '<button class="g" id="faHome">← Home</button><h1>🌐 Translation</h1><p class="mu">Translate between French and English with AI. Type a word, a sentence or a short paragraph.</p><div class="card"><label for="faDictInput"><b>Text to translate</b></label><textarea class="inp" id="faDictInput" rows="3" placeholder="French or English text…">' + faSafe(FA_DICT.query) + '</textarea><button id="faDictLookup" style="width:100%"' + (FA_DICT.pending ? ' disabled' : '') + '>' + (FA_DICT.pending ? 'Translating…' : 'Translate') + '</button>' + (FA_DICT.error ? '<div class="err">' + faSafe(FA_DICT.error) + '</div>' : '') + '</div>' + output;
     if (typeof bindTop === 'function') bindTop();
   }
   async function faDictionaryLookup() {
     if (!faNeedSignIn()) return;
-    FA_DICT.query = (faEl('faDictInput')?.value || '').trim(); FA_DICT.mode = faEl('faDictMode')?.value || 'dict';
+    FA_DICT.query = (faEl('faDictInput')?.value || '').trim(); FA_DICT.mode = 'translate';
     if (!FA_DICT.query || FA_DICT.pending) return;
     FA_DICT.pending = true; FA_DICT.error = ''; FA_DICT.result = null; faDictionaryView();
     try {
-      FA_DICT.result = await faTutorRequest({ mode: FA_DICT.mode, level: 'none', text: FA_DICT.query, sources: true });
-      if (FA_DICT.result && FA_DICT.result.error === 'not_configured' && FA_DICT.mode === 'dict') {
-        FA_DICT.result = await faTutorRequest({ mode: 'sources', level: 'none', text: FA_DICT.query });
-      }
-      if (FA_DICT.result && FA_DICT.result.error === 'not_configured') throw new Error('The AI provider is not configured. Dictionary lookup is independent and should be available; if this message persists, reload the page after the backend deploy finishes.');
-    } catch (error) { FA_DICT.error = (error && error.message) || 'The dictionary could not answer just now.'; }
+      FA_DICT.result = await faTutorRequest({ mode: 'translate', level: 'none', text: FA_DICT.query });
+      if (FA_DICT.result && FA_DICT.result.error === 'not_configured') throw new Error('The AI provider is not configured. Reload the page after the backend deploy finishes.');
+    } catch (error) { FA_DICT.error = (error && error.message) || 'The translator could not answer just now.'; }
     finally { FA_DICT.pending = false; render(true); }
   }
 

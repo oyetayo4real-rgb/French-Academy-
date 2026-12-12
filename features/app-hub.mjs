@@ -22,7 +22,7 @@ const SECTIONS = [
     { i: "🔤", n: "Conjugate", d: "Verb forms in several tenses.", act: { fi: "verbs" } },
     { i: "✍️", n: "Writing check", d: "Catch common mistakes in your French.", act: { fi: "correct" } },
     { i: "📘", n: "Grammar guide", d: "Searchable grammar rules.", act: { fi: "grammar" } },
-    { i: "🧠", n: "Dictionary and translation (AI)", d: "The AI-powered dictionary and translator.", act: { click: "hdict" } }
+    { i: "🌐", n: "AI translation", d: "Translate French and English text with AI.", act: { click: "hdict" } }
   ] },
   { t: "Classes et sessions en direct", items: [
     { i: "👥", n: "My classes", d: "Join a class with its code. Each class has a video room 📹, an audio room 🎧 and recordings 🎞.", act: { scrollText: ["My classes", "Save your progress"] } },
