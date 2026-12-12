@@ -1,0 +1,500 @@
+name: AI tools and better translation
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/aitools-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  aitools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/academie-gemini-live
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = "11b845b35f8b92b95b2b805fd1c0b2049009bd5e" || echo "NOTE: the branch has moved on since this change was prepared"
+          cat > /tmp/ui1.patch <<'UI1_PATCH_EOF'
+          diff --git a/features/ai-classroom.js b/features/ai-classroom.js
+          index 54de482..fc3c4a0 100644
+          --- a/features/ai-classroom.js
+          +++ b/features/ai-classroom.js
+          @@ -616,25 +616,69 @@
+             }
+             // AI translation screen (the old dictionary lookup and its source links were removed; the built-in
+             // French dictionary lives under French Intelligence).
+          +  const FA_TR_KEY = "fa_tr_hist";
+          +  function faTrHistory() { try { const h = JSON.parse(localStorage.getItem(FA_TR_KEY) || "[]"); return Array.isArray(h) ? h.slice(0, 6) : []; } catch (_) { return []; } }
+          +  function faTrRemember(entry) { try { const h = faTrHistory().filter(x => x.q !== entry.q || x.dir !== entry.dir); h.unshift(entry); localStorage.setItem(FA_TR_KEY, JSON.stringify(h.slice(0, 6))); } catch (_) {} }
+          +  function faTrParse(text) {
+          +    const grab = (label) => { const m = new RegExp("\\*\\*" + label + ":?\\*\\*:?\\s*([\\s\\S]*?)(?=\\n\\s*\\*\\*[A-Za-z ]+:?\\*\\*|$)", "i").exec(text || ""); return m ? m[1].trim() : ""; };
+          +    const t = grab("Translation");
+          +    return { translation: t || String(text || "").trim(), alternatives: grab("Alternatives"), notes: grab("Notes") };
+          +  }
+          +  const faTrLooksFrench = (t) => /[àâçéèêëîïôûùüÿœ]|\b(le|la|les|je|tu|il|elle|est|des|un|une|et|de|du|pas|vous|nous|que|qui|dans|pour)\b/i.test(t || "");
+          +  function faTrDirClause(dir) {
+          +    return dir === "fr-en" ? "from French to English" : dir === "en-fr" ? "from English to French" : "(detect whether it is French or English, then translate it into the other language)";
+          +  }
+          +  function faTrPrompt(text, dir) {
+          +    return "Translate the text between the triple quotes " + faTrDirClause(dir) + ". Use natural, idiomatic language that a native speaker would use. Reply in exactly this Markdown format and nothing else:\n**Translation:** the translation\n**Alternatives:** up to two other natural ways to say it, or —\n**Notes:** one or two short notes in English on tone, formality (tu/vous), gender, idioms or false friends, or —\nText:\n\"\"\"\n" + text + "\n\"\"\"";
+          +  }
+             function faDictionaryView() {
+               if (!AUTH || !AUTH.user) { $.innerHTML = '<button class="g" id="faHome">← Home</button><h1>🌐 Translation</h1><div class="card"><p>Sign in to use the AI translator.</p><button id="faSignIn" style="width:100%">Sign in / Create account</button></div>'; return; }
+          +    const dir = FA_DICT.dir || 'auto';
+               let output = '', result = FA_DICT.result;
+          -    if (result && result.text) output = '<div class="card" id="faTranslateOut"><h2>Translation</h2><div style="white-space:pre-wrap;line-height:1.7">' + faSafe(result.text) + '</div></div>';
+          -    else if (result && result.error) output = '<div class="card"><h2>Translation unavailable</h2><p>' + faSafe(result.message || 'The translation could not be completed.') + '</p></div>';
+          -    $.innerHTML = (typeof topbar === 'function' ? topbar() : '') + '<button class="g" id="faHome">← Home</button><h1>🌐 Translation</h1><p class="mu">Translate between French and English with AI. Type a word, a sentence or a short paragraph.</p><div class="card"><label for="faDictInput"><b>Text to translate</b></label><textarea class="inp" id="faDictInput" rows="3" placeholder="French or English text…">' + faSafe(FA_DICT.query) + '</textarea><button id="faDictLookup" style="width:100%"' + (FA_DICT.pending ? ' disabled' : '') + '>' + (FA_DICT.pending ? 'Translating…' : 'Translate') + '</button>' + (FA_DICT.error ? '<div class="err">' + faSafe(FA_DICT.error) + '</div>' : '') + '</div>' + output;
+          +    if (result && result.text) {
+          +      const p = faTrParse(result.text), none = (v) => !v || /^[—–-]+$/.test(v.trim());
+          +      output = '<div class="card" id="faTranslateOut"><h2>Translation</h2><div class="fa-tr-main" lang="' + (dir === 'fr-en' ? 'en' : dir === 'en-fr' ? 'fr' : '') + '" style="font-size:1.2em;line-height:1.6;white-space:pre-wrap">' + faSafe(p.translation) + '</div>' +
+          +        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="g" type="button" id="faTrCopy" style="min-height:44px">📋 Copy</button><button class="g" type="button" id="faTrListen" style="min-height:44px">🔊 Listen (French)</button><button class="g" type="button" id="faTrSwap" style="min-height:44px">⇄ Swap</button></div>' +
+          +        (none(p.alternatives) ? '' : '<h3 style="margin:14px 0 4px">Other ways to say it</h3><div class="fa-answer" style="line-height:1.7">' + faMarkdown(p.alternatives) + '</div>') +
+          +        (none(p.notes) ? '' : '<h3 style="margin:14px 0 4px">Notes</h3><div class="fa-answer" style="line-height:1.7">' + faMarkdown(p.notes) + '</div>') +
+          +        '<p class="mu fa-tutor-answer-note" role="note">AI translations can contain mistakes. Check important text with a native speaker.</p></div>';
+          +    } else if (result && result.error) output = '<div class="card"><h2>Translation unavailable</h2><p>' + faSafe(result.message || 'The translation could not be completed.') + '</p></div>';
+          +    const hist = faTrHistory();
+          +    const histHtml = hist.length ? '<div class="card"><b>Recent</b><div style="display:grid;gap:6px;margin-top:8px">' + hist.map((h, i) => '<button class="g" type="button" data-fa-trhist="' + i + '" style="text-align:left;min-height:44px">' + faSafe(h.q.length > 70 ? h.q.slice(0, 70) + '…' : h.q) + '</button>').join('') + '</div><button class="g" type="button" id="faTrClear" style="margin-top:8px;min-height:44px">Clear recent</button></div>' : '';
+          +    const opt = (v, label) => '<option value="' + v + '"' + (dir === v ? ' selected' : '') + '>' + label + '</option>';
+          +    $.innerHTML = (typeof topbar === 'function' ? topbar() : '') + '<button class="g" id="faHome">← Home</button><h1>🌐 Translation</h1><p class="mu">Translate between French and English with AI. It also gives other ways to say it and short notes on tone and grammar.</p><div class="card"><label for="faTrDir"><b>Direction</b></label><select class="inp" id="faTrDir">' + opt('auto', 'Detect language automatically') + opt('fr-en', 'French → English') + opt('en-fr', 'English → French') + '</select><label for="faDictInput"><b>Text to translate</b></label><textarea class="inp" id="faDictInput" rows="4" maxlength="2000" placeholder="Type or paste French or English text…">' + faSafe(FA_DICT.query) + '</textarea><button id="faDictLookup" style="width:100%;min-height:48px"' + (FA_DICT.pending ? ' disabled' : '') + '>' + (FA_DICT.pending ? 'Translating…' : 'Translate') + '</button>' + (FA_DICT.error ? '<div class="err" role="alert">' + faSafe(FA_DICT.error) + '</div>' : '') + '</div>' + output + histHtml;
+               if (typeof bindTop === 'function') bindTop();
+             }
+             async function faDictionaryLookup() {
+               if (!faNeedSignIn()) return;
+          -    FA_DICT.query = (faEl('faDictInput')?.value || '').trim(); FA_DICT.mode = 'translate';
+          +    FA_DICT.query = (faEl('faDictInput')?.value || '').trim(); FA_DICT.mode = 'translate'; FA_DICT.dir = faEl('faTrDir')?.value || FA_DICT.dir || 'auto';
+               if (!FA_DICT.query || FA_DICT.pending) return;
+               FA_DICT.pending = true; FA_DICT.error = ''; FA_DICT.result = null; faDictionaryView();
+               try {
+          -      FA_DICT.result = await faTutorRequest({ mode: 'translate', level: 'none', text: FA_DICT.query });
+          +      try { FA_DICT.result = await faTutorRequest({ mode: 'chat', level: 'none', text: faTrPrompt(FA_DICT.query, FA_DICT.dir) }); }
+          +      catch (_) { FA_DICT.result = null; }
+          +      if (!FA_DICT.result || typeof FA_DICT.result.text !== 'string' || !FA_DICT.result.text.trim()) FA_DICT.result = await faTutorRequest({ mode: 'translate', level: 'none', text: FA_DICT.query });
+                 if (FA_DICT.result && FA_DICT.result.error === 'not_configured') throw new Error('The AI provider is not configured. Reload the page after the backend deploy finishes.');
+          +      if (FA_DICT.result && FA_DICT.result.text) faTrRemember({ q: FA_DICT.query, dir: FA_DICT.dir });
+               } catch (error) { FA_DICT.error = (error && error.message) || 'The translator could not answer just now.'; }
+               finally { FA_DICT.pending = false; render(true); }
+             }
+          +  function faTrSpeakFrench() {
+          +    const main = faEl('faTranslateOut')?.querySelector('.fa-tr-main')?.textContent || '';
+          +    const dir = FA_DICT.dir || 'auto';
+          +    const french = dir === 'fr-en' ? FA_DICT.query : dir === 'en-fr' ? main : (faTrLooksFrench(FA_DICT.query) ? FA_DICT.query : main);
+          +    if (!french) return;
+          +    try { if (typeof speak === 'function') speak(french, .85, 'tr'); else { const u = new SpeechSynthesisUtterance(french); u.lang = 'fr-FR'; speechSynthesis.cancel(); speechSynthesis.speak(u); } } catch (_) {}
+          +  }
+          +  document.addEventListener('click', (event) => {
+          +    const t = event.target && event.target.closest ? event.target.closest('#faTrCopy,#faTrListen,#faTrSwap,#faTrClear,[data-fa-trhist]') : null;
+          +    if (!t || view !== 'dict') return;
+          +    if (t.id === 'faTrCopy') { const txt = faEl('faTranslateOut')?.querySelector('.fa-tr-main')?.textContent || ''; try { navigator.clipboard.writeText(txt); t.textContent = '✓ Copied'; } catch (_) {} }
+          +    else if (t.id === 'faTrListen') faTrSpeakFrench();
+          +    else if (t.id === 'faTrSwap') { const main = faEl('faTranslateOut')?.querySelector('.fa-tr-main')?.textContent || ''; const d = FA_DICT.dir || 'auto'; FA_DICT.dir = d === 'fr-en' ? 'en-fr' : d === 'en-fr' ? 'fr-en' : (faTrLooksFrench(FA_DICT.query) ? 'en-fr' : 'fr-en'); FA_DICT.query = main; FA_DICT.result = null; faDictionaryView(); }
+          +    else if (t.id === 'faTrClear') { try { localStorage.removeItem(FA_TR_KEY); } catch (_) {} faDictionaryView(); }
+          +    else if (t.dataset.faTrhist) { const h = faTrHistory()[+t.dataset.faTrhist]; if (h) { FA_DICT.query = h.q; FA_DICT.dir = h.dir; FA_DICT.result = null; faDictionaryView(); } }
+          +  });
+ 
+             async function faLessonRequest(kind) {
+               if (!faNeedSignIn()) return;
+          @@ -696,6 +740,8 @@
+ 
+             // Export view renderers because index.html owns the global render() dispatcher.
+             window.FATutorView = faTutorView;
+          +  // Shared AI helpers for features/ai-tools.mjs (the same signed-in tutor service as the typed tutor).
+          +  window.FATutorAI = { request: faTutorRequest, markdown: faMarkdown, signedIn: () => !!(typeof AUTH !== "undefined" && AUTH && AUTH.user) };
+             window.FADictionaryView = faDictionaryView;
+ 
+             document.addEventListener("click", async (event) => {
+          diff --git a/features/ai-tools.mjs b/features/ai-tools.mjs
+          new file mode 100644
+          index 0000000..c6529ba
+          --- /dev/null
+          +++ b/features/ai-tools.mjs
+          @@ -0,0 +1,52 @@
+          +// AI help inside French Intelligence: Ask & explain, Conjugate and Writing check.
+          +// Signed-in users get an "Ask Académie AI" box under each local tool. It uses the same tutor service as the typed tutor
+          +// (window.FATutorAI, set up by ai-classroom.js). The instant local answer above it keeps working offline.
+          +const byId = id => document.getElementById(id);
+          +const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+          +const AI = () => window.FATutorAI;
+          +const ready = () => { const a = AI(); return !!(a && typeof a.request === "function" && a.signedIn && a.signedIn()); };
+          +
+          +export function promptAsk(q) {
+          +  return "You are Académie, a precise, friendly French teacher for English-speaking learners. Answer the learner's question about French. Explain the rule clearly, give 2 to 4 French examples each with an English translation, point out one common mistake, and keep the answer under 250 words. If the question is not about French language or culture, say so briefly and offer to help with French instead.\nQuestion:\n\"\"\"\n" + q + "\n\"\"\"";
+          +}
+          +export function promptVerb(verb, tense) {
+          +  return "Conjugate the French verb \"" + verb + "\" in the " + tense + ". Reply in Markdown. First a table with the columns Pronoun and Form for je, tu, il/elle/on, nous, vous, ils/elles. Then short bullet points: the auxiliary (avoir or être) and the past participle, whether the verb is regular or irregular and why, any spelling or sound changes, and 3 example sentences with English translations. If \"" + verb + "\" is not a French verb, say so and suggest the closest real verb instead.";
+          +}
+          +export function promptWriting(text) {
+          +  return "A learner wrote the French text between the triple quotes. Check it. Reply in Markdown with these parts: **Corrected text**; **Mistakes** as a list, each item as original → correction with a one-line reason in English; **More natural version** (one idiomatic rewrite); **Level** (estimated CEFR level). If there are no mistakes, say so kindly. Do not translate the text unless asked.\nText:\n\"\"\"\n" + text + "\n\"\"\"";
+          +}
+          +
+          +const TOOLS = {
+          +  fiAsk: { title: "Ask Académie AI", btn: "✨ Explain with AI", read: () => byId("fiInput")?.value.trim() || "", prompt: promptAsk, empty: "Type your question first." },
+          +  fiConjugate: { title: "Ask Académie AI", btn: "✨ Full conjugation with AI", read: () => byId("fiVerb")?.value.trim() || "", prompt: v => promptVerb(v, byId("fiTense")?.value || "present"), empty: "Type a verb first." },
+          +  fiCheck: { title: "Ask Académie AI", btn: "✨ Check my writing with AI", read: () => byId("fiInput")?.value.trim() || "", prompt: promptWriting, empty: "Write or paste your French text first." }
+          +};
+          +
+          +function mount() {
+          +  if (!ready() || byId("faAiBox")) return;
+          +  const key = Object.keys(TOOLS).find(id => byId(id));
+          +  if (!key) return;
+          +  const tool = TOOLS[key], host = byId(key).closest(".fi-panel"); if (!host) return;
+          +  const box = document.createElement("section"); box.id = "faAiBox"; box.className = "fi-result"; box.setAttribute("aria-label", tool.title);
+          +  box.innerHTML = '<div class="fi-muted" style="margin-bottom:8px">Want a deeper answer? ' + esc(tool.title) + ' explains it step by step.</div>' +
+          +    '<button type="button" id="faAiGo" style="min-height:48px;width:100%">' + esc(tool.btn) + '</button><div id="faAiOut" class="fa-answer" aria-live="polite" style="margin-top:10px;line-height:1.7"></div>';
+          +  host.appendChild(box);
+          +  byId("faAiGo").addEventListener("click", async () => {
+          +    const out = byId("faAiOut"), go = byId("faAiGo"), input = tool.read();
+          +    if (!input) { out.textContent = tool.empty; return; }
+          +    if (!ready()) { out.textContent = "Please sign in to use the AI help."; return; }
+          +    go.disabled = true; const label = go.textContent; go.textContent = "Thinking…"; out.textContent = "";
+          +    try {
+          +      const r = await AI().request({ mode: "chat", level: "none", text: tool.prompt(input) });
+          +      if (!r || typeof r.text !== "string" || !r.text.trim()) throw new Error(r && r.message ? r.message : "The AI did not return an answer.");
+          +      out.innerHTML = (AI().markdown ? AI().markdown(r.text) : esc(r.text)) + '<p class="fi-muted" role="note">AI answers can contain mistakes. Check important points in a dictionary or grammar reference.</p>';
+          +    } catch (e) {
+          +      out.textContent = (e && e.message ? e.message : "The AI could not answer just now.") + " The quick local answer above still works.";
+          +    } finally { go.disabled = false; go.textContent = label; }
+          +  });
+          +}
+          +
+          +let queued = false;
+          +function schedule() { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; try { mount(); } catch {} }); }
+          +function init() { const app = byId("app"); if (app) new MutationObserver(schedule).observe(app, { childList: true, subtree: true }); schedule(); }
+          +if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+          diff --git a/features/app-hub.mjs b/features/app-hub.mjs
+          index dbb2113..e2c9e49 100644
+          --- a/features/app-hub.mjs
+          +++ b/features/app-hub.mjs
+          @@ -18,7 +18,6 @@ const SECTIONS = [
+               { i: "📖", n: "Dictionary (French first)", d: "About 35,000 words with French definitions, pronunciation and a listen button.", act: { fi: "dict" } },
+               { i: "🎯", n: "Practice and word of the day", d: "Word of the day, four quiz types, a daily streak and a review of the words you missed.", act: { fi: "dict", practice: true } },
+               { i: "💬", n: "Ask and explain", d: "Grammar and language questions. No API key needed.", act: { fi: "ask" } },
+          -    { i: "🌍", n: "Translate", d: "Phrase-based translation support.", act: { fi: "translate" } },
+               { i: "🔤", n: "Conjugate", d: "Verb forms in several tenses.", act: { fi: "verbs" } },
+               { i: "✍️", n: "Writing check", d: "Catch common mistakes in your French.", act: { fi: "correct" } },
+               { i: "📘", n: "Grammar guide", d: "Searchable grammar rules.", act: { fi: "grammar" } },
+          diff --git a/features/french-intelligence-compat.mjs b/features/french-intelligence-compat.mjs
+          index 40807c7..7cc93bf 100644
+          --- a/features/french-intelligence-compat.mjs
+          +++ b/features/french-intelligence-compat.mjs
+          @@ -20,13 +20,12 @@ import { dictionary, rules, phraseMap, phrasebookPairs, examples, persons } from
+           function rootStyle(){return `<style>
+             .fi-wrap{color:var(--tx,#1d2433);font:inherit}.fi-hero{padding:20px;border-radius:18px;background:linear-gradient(135deg,#172554,#3730a3 65%,#6d28d9);color:#fff;margin:12px 0}.fi-hero h1{font:700 26px Georgia,serif;margin:4px 0}.fi-hero p{margin:6px 0;opacity:.9}.fi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.fi-tab{width:100%;text-align:left;background:var(--card,#fff);color:var(--tx,#1d2433);border:1px solid var(--bd,#e5e1d8);padding:12px;min-height:76px}.fi-tab.active{border:2px solid var(--ac,#1d4ed8);background:rgba(59,130,246,.1)}.fi-panel{background:var(--card,#fff);border:1px solid var(--bd,#e5e1d8);border-radius:14px;padding:14px;margin:10px 0}.fi-label{display:block;font-weight:650;margin:8px 0 4px}.fi-input{display:block;width:100%;box-sizing:border-box;max-width:100%;font:inherit;padding:12px;border:1px solid var(--bd,#e5e1d8);border-radius:10px;background:var(--bg,#f7f5f0);color:var(--tx,#1d2433);margin:6px 0}.fi-output{white-space:pre-wrap;line-height:1.7;overflow-wrap:anywhere}.fi-muted{font-size:13px;color:var(--mu,#6b7280)}.fi-result{padding:12px 0;border-top:1px solid var(--bd,#e5e1d8)}.fi-tag{display:inline-block;padding:2px 8px;border-radius:20px;background:var(--bg,#f7f5f0);font-size:12px;margin:2px}.fi-answer{background:var(--bg,#f7f5f0);border-radius:10px;padding:12px;margin-top:10px}.fi-row{display:flex;gap:8px;flex-wrap:wrap}.fi-row button{flex:1;min-width:120px}.fi-note{border-left:3px solid var(--ac,#1d4ed8);padding:8px 10px;background:var(--bg,#f7f5f0);font-size:13px}.fi-back{margin:4px 0}.fi-source{font-size:12px;color:var(--mu,#6b7280)}.fi-wrap a{color:inherit;text-decoration:underline;text-decoration-thickness:.08em;text-underline-offset:3px}.fi-dict-suggestions{display:flex;flex-wrap:wrap;gap:6px;min-width:0;max-width:100%}.fi-dict-suggestions button{max-width:100%;white-space:normal;overflow-wrap:anywhere;color:var(--tx,#1d2433);background:var(--card,#fff);border:1px solid var(--bd,#e5e1d8);border-radius:8px;padding:6px 10px}.fi-imported-entry{min-width:0;max-width:100%;overflow-wrap:anywhere}.fi-imported-entry+ .fi-imported-entry{border-top:1px solid var(--bd,#e5e1d8);margin-top:12px;padding-top:12px}${tab==="verbs"?".fi-conjugation-table{width:100%;table-layout:fixed;border-collapse:collapse}.fi-conjugation-table th,.fi-conjugation-table td{height:44px;min-height:44px;padding:8px 6px;border-bottom:1px solid var(--bd,#e5e1d8);text-align:left;vertical-align:middle;overflow-wrap:anywhere}.fi-conjugation-table th{width:34%;font-weight:600}.fi-conjugation-table td{font-weight:650}.fi-conjugation-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.fi-conjugation-heading h3{margin:0;overflow-wrap:anywhere}.fi-status{display:inline-flex;align-items:center;border:1px solid var(--bd,#d1d5db);border-radius:999px;padding:3px 9px;font-size:12px;color:var(--mu,#6b7280);white-space:nowrap}.fi-conjugation-footer{margin:10px 0 0;font-size:12px;color:var(--mu,#6b7280)}@media(max-width:420px){.fi-panel{min-width:0;max-width:100%;box-sizing:border-box}.fi-panel .fi-input{box-sizing:border-box;max-width:100%}.fi-conjugation,.fi-conjugation-table{min-width:0;max-width:100%;box-sizing:border-box}.fi-conjugation-table th{width:32%}.fi-conjugation-table th,.fi-conjugation-table td{padding:8px 4px;font-size:14px}}":""}@media(max-width:420px){.fi-grid{grid-template-columns:1fr}.fi-hero{padding:16px}.fi-hero h1{font-size:23px}}</style>`;}
+             function header(){return rootStyle()+`<div class="fi-wrap"><button class="g fi-back" id="fiHome">← Back to French Academy</button><div class="fi-hero"><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase">${tab==="verbs"?"Local-first":"Local-first · No API key"}</div><h1>🇫🇷 French Intelligence</h1><p>Your French language workbench: dictionary, grammar, translation support, conjugation and writing help.</p></div>${tab==="verbs"?"":`<div class="fi-note"><b>Transparent mode:</b> core features run in your browser. They do not call Gemini or require an AI API key. Built-in word data and phrase translations are limited; complex answers are not generated by a large language model.</div>`}<div class="fi-grid">`+
+          -    [["ask","💬","Ask & explain","Grammar and language questions"],["dict","📖","Dictionary","Meaning and usage"],["translate","🌍","Translate","Phrase-based support"],["verbs","🔤","Conjugate","Common verb forms"],["correct","✍️","Writing check","Catch common mistakes"],["grammar","📘","Grammar guide","Clear rule explanations"]].map(([id,icon,name,desc])=>`<button class="fi-tab ${tab===id?"active":""}" data-fitab="${id}"><b>${icon} ${name}</b><div class="fi-muted">${desc}</div></button>`).join("")+`</div><div id="fiBody"></div>${tab==="verbs"?"":`<p class="fi-source">No account or API key is used by this module. Reference links are offered for further checking; external dictionary websites may have their own terms.</p>`}</div>`;}
+          +    [["ask","💬","Ask & explain","Grammar and language questions"],["dict","📖","Dictionary","Meaning and usage"],["verbs","🔤","Conjugate","Common verb forms"],["correct","✍️","Writing check","Catch common mistakes"],["grammar","📘","Grammar guide","Clear rule explanations"]].map(([id,icon,name,desc])=>`<button class="fi-tab ${tab===id?"active":""}" data-fitab="${id}"><b>${icon} ${name}</b><div class="fi-muted">${desc}</div></button>`).join("")+`</div><div id="fiBody"></div>${tab==="verbs"?"":`<p class="fi-source">No account or API key is used by this module. Reference links are offered for further checking; external dictionary websites may have their own terms.</p>`}</div>`;}
+             function panel(label,placeholder,id="fiInput"){return `<label class="fi-label" for="${id}">${label}</label><textarea class="fi-input" id="${id}" rows="3" placeholder="${placeholder}"></textarea>`;}
+             function renderBody(){
+               const b=$("fiBody");if(!b)return;
+               if(tab==="ask")b.innerHTML=`<div class="fi-panel"><h2>Ask about French</h2>${panel("Your question","Example: Why do we say « j'ai vingt ans » instead of « je suis vingt ans » ?")}<button id="fiAsk">Explain</button><div id="fiAnswer" class="fi-output"></div><div class="fi-muted">This first version uses curated grammar explanations and local language patterns, not unrestricted generative AI.</div></div><div class="fi-panel"><b>Try one of these</b><div class="fi-row">${["Explain ne … pas","When do I use tu and vous?","Explain passé composé","Why is maison feminine?"].map((x,i)=>`<button class="g" data-fiprompt="${i}">${x}</button>`).join("")}</div></div>`;
+               else if(tab==="dict")b.innerHTML=`<div class="fi-panel"><h2>French reference dictionary</h2><p class="fi-muted">Search built-in entries for common words and expressions. If an entry is missing, open trusted reference sources instead of inventing a definition.</p><input class="fi-input" id="fiWord" placeholder="Enter a French or English word…" autocomplete="off"><button id="fiLookup" style="width:100%">Look up word</button><div id="fiAnswer" class="fi-output"></div><div class="fi-result"><b>Reference sources</b><p><a href="https://www.dictionnaire-academie.fr/" target="_blank" rel="noopener noreferrer">Académie française dictionary</a> · <a href="https://www.cnrtl.fr/definition/" target="_blank" rel="noopener noreferrer">CNRTL / TLFi</a> · <a href="https://fr.wiktionary.org/" target="_blank" rel="noopener noreferrer">Wiktionnaire</a></p></div></div>`;
+          -    else if(tab==="translate")b.innerHTML=`<div class="fi-panel"><h2>Translation assistant</h2><label class="fi-label" for="fiDirection">Direction</label><select class="fi-input" id="fiDirection"><option value="fr-en">French → English</option><option value="en-fr">English → French (phrasebook coverage)</option></select>${panel("Text to translate","Enter a phrase or short sentence…")}<button id="fiTranslate">Translate</button><div id="fiAnswer" class="fi-output"></div><div class="fi-note">The local phrasebook handles common phrases and known vocabulary. For long or unfamiliar text, use a trusted translation service and review the result.</div></div><div class="fi-panel"><b>Useful phrasebook</b>${examples.map(x=>`<div class="fi-result"><div>${esc(x[0])}</div><div class="fi-muted">${esc(x[1])}</div><button class="g" data-fiexample="${esc(x[0])}">Use phrase</button></div>`).join("")}</div>`;
+               else if(tab==="verbs")b.innerHTML=`<div class="fi-panel"><h2>Verb conjugator · present tense</h2><input class="fi-input" id="fiVerb" value="être" placeholder="Infinitive, e.g. parler"><label class="fi-label" for="fiTense">Tense</label><select class="fi-input" id="fiTense" aria-label="Conjugation tense"><option value="present" selected>Present</option><option value="imparfait">Imparfait</option><option value="futur">Futur</option><option value="conditionnel">Conditionnel</option><option value="passé composé">Passé composé</option></select><button id="fiConjugate">Conjugate</button><div id="fiAnswer"></div></div>`;
+               else if(tab==="correct")b.innerHTML=`<div class="fi-panel"><h2>French writing checker</h2>${panel("Paste your French text","Write or paste a sentence…")}<button id="fiCheck">Check writing</button><div id="fiAnswer" class="fi-output"></div><div class="fi-note">This checks a small set of common patterns. It is not a full grammar checker and may miss errors or flag text that is valid in context.</div></div>`;
+               else b.innerHTML=`<div class="fi-panel"><h2>French grammar guide</h2><input class="fi-input" id="fiRuleSearch" placeholder="Filter rules…"><div id="fiRules">${ruleHtml(rules)}</div></div>`;
+          diff --git a/index.html b/index.html
+          index fa59d8c..3a4e93d 100644
+          --- a/index.html
+          +++ b/index.html
+          @@ -833,7 +833,7 @@ function boot(){if("serviceWorker" in navigator&&/^https?:/.test(location.protoc
+             else if(guestOk()){view="home";render()}else{let seen=null;try{seen=localStorage.getItem("fa_seen")}catch(e){}view=seen?"auth":"landing";render()}}
+           boot();
+ 
+          -</script><script type="module" src="/features/app-hub.mjs"></script><script type="module" src="/features/tutor-live.mjs"></script><script type="module" src="/features/ui-shell.mjs"></script><script type="module" src="/features/french-intelligence-compat.mjs"></script><script src="/features/ai-classroom.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>AI Tutor and Dictionary could not load their feature script. Please reload this page or open it in Chrome.</div>')"></script><script src="/features/live-voice.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>Live Conversation could not load its voice module. Please reload this page.</div>')"></script><footer id="lexique-credits" aria-labelledby="lexique-credits-title" style="box-sizing:border-box;max-width:1120px;width:calc(100% - 32px);margin:24px auto 36px;padding:18px 20px;border:1px solid rgba(127,127,127,.28);border-radius:14px;font-size:14px;line-height:1.6;color:inherit">
+          +</script><script type="module" src="/features/app-hub.mjs"></script><script type="module" src="/features/tutor-live.mjs"></script><script type="module" src="/features/ui-shell.mjs"></script><script type="module" src="/features/ai-tools.mjs"></script><script type="module" src="/features/french-intelligence-compat.mjs"></script><script src="/features/ai-classroom.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>AI Tutor and Dictionary could not load their feature script. Please reload this page or open it in Chrome.</div>')"></script><script src="/features/live-voice.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>Live Conversation could not load its voice module. Please reload this page.</div>')"></script><footer id="lexique-credits" aria-labelledby="lexique-credits-title" style="box-sizing:border-box;max-width:1120px;width:calc(100% - 32px);margin:24px auto 36px;padding:18px 20px;border:1px solid rgba(127,127,127,.28);border-radius:14px;font-size:14px;line-height:1.6;color:inherit">
+             <h2 id="lexique-credits-title" style="font-size:1rem;margin:0 0 8px">Credits &amp; data licence</h2>
+             <p style="margin:0 0 8px">Vocabulary data adapted from <a href="https://www.lexique.org/" target="_blank" rel="noopener noreferrer">Lexique 3.83</a>, by Boris New and Christophe Pallier. Lexique-derived lexical data is licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)</a>.</p>
+             <p style="margin:0 0 8px">The built-in Stage A dictionary contains 3,000 imported lemmas with English glosses from the <a href="https://kaikki.org/dictionary/French/" target="_blank" rel="noopener noreferrer">kaikki.org French extract of English Wiktionary</a> (Wiktionary dump 2026-10-01; extract 2026-10-30). Entries are selected by Lexique 3.83 combined books-and-films lemma frequency, filtered to nouns, verbs, adjectives and adverbs, and marked as imported. Changes made: up to three English glosses per entry were cleaned of source markup and capped at 90 characters; selected feminine and plural forms were retained; no example sentences were imported. The adapted Wiktionary-derived data is shared under CC BY-SA 4.0 with source attribution, a licence link, modification notice and share-alike terms.</p>
+          diff --git a/scripts/check-ai-tools.browser.mjs b/scripts/check-ai-tools.browser.mjs
+          new file mode 100644
+          index 0000000..f95658f
+          --- /dev/null
+          +++ b/scripts/check-ai-tools.browser.mjs
+          @@ -0,0 +1,79 @@
+          +// Browser check: AI help in French Intelligence (Ask, Conjugate, Writing) and the improved AI Translation screen.
+          +// The tutor service is faked at the network level; no real AI is called.
+          +import { chromium } from "playwright";
+          +const base = process.env.FRENCH_ACADEMY_URL || "http://127.0.0.1:4173";
+          +const browser = await chromium.launch({ headless: true });
+          +let failed = 0;
+          +const check = (ok, msg) => { console.log((ok ? "PASS " : "FAIL ") + msg); if (!ok) failed++; };
+          +for (const vp of [{ n: "phone-360", w: 360, h: 740 }, { n: "desktop", w: 1280, h: 860 }]) {
+          +  const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h }, serviceWorkers: "block" });
+          +  const page = await ctx.newPage();
+          +  const errors = []; page.on("pageerror", e => errors.push(e.message));
+          +  const prompts = [];
+          +  await page.route("**/functions/v1/**", async route => {
+          +    let body = {}; try { body = JSON.parse(route.request().postData() || "{}"); } catch {}
+          +    prompts.push(body);
+          +    const text = body.mode === "chat" && /Translate the text/.test(body.text || "")
+          +      ? "**Translation:** Je t'aime\n**Alternatives:** Je t'adore\n**Notes:** Use *vous* only in formal speech."
+          +      : "**Résultat** pour: " + String(body.text || "").slice(0, 30);
+          +    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ text }) });
+          +  });
+          +  await page.goto(base, { waitUntil: "networkidle" });
+          +  await page.locator("#lgo").click();
+          +  await page.locator("#faHomeNew").waitFor();
+          +  // Signed out: no AI box in French Intelligence.
+          +  await page.evaluate(() => window.FAShell.tab("learn"));
+          +  await page.locator("#hfrenchint").click();
+          +  await page.locator('[data-fitab="ask"]').click();
+          +  await page.waitForTimeout(300);
+          +  check(await page.locator("#faAiBox").count() === 0, vp.n + " signed out: no AI box (the local tool is unchanged)");
+          +  check(await page.locator('[data-fitab="translate"]').count() === 0, vp.n + " the old Translate tab is gone from French Intelligence");
+          +  check(await page.locator("[data-fitab]").count() === 5, vp.n + " French Intelligence has five tabs");
+          +  // Sign in (fake) and re-open.
+          +  await page.evaluate(() => { AUTH = { user: { id: "u1" }, access_token: "t" }; });
+          +  await page.locator('[data-fitab="verbs"]').click();
+          +  await page.locator('[data-fitab="ask"]').click();
+          +  await page.locator("#faAiBox").waitFor({ timeout: 5000 });
+          +  await page.locator("#fiInput").fill("Why do we say j'ai vingt ans?");
+          +  await page.locator("#faAiGo").click();
+          +  await page.locator("#faAiOut").getByText(/Résultat/).waitFor({ timeout: 5000 });
+          +  check(prompts.some(p => /Why do we say/.test(p.text || "") && p.mode === "chat"), vp.n + " Ask sends the question to the tutor service");
+          +  await page.locator('[data-fitab="verbs"]').click();
+          +  await page.locator("#faAiBox").waitFor();
+          +  await page.locator("#fiVerb").fill("aller"); await page.locator("#fiTense").selectOption("futur");
+          +  await page.locator("#faAiGo").click();
+          +  await page.locator("#faAiOut").getByText(/Résultat/).waitFor();
+          +  check(prompts.some(p => /Conjugate the French verb "aller" in the futur/.test(p.text || "")), vp.n + " Conjugate sends the verb and the chosen tense");
+          +  await page.locator('[data-fitab="correct"]').click();
+          +  await page.locator("#faAiBox").waitFor();
+          +  await page.locator("#fiInput").fill("Je suis 20 ans");
+          +  await page.locator("#faAiGo").click();
+          +  await page.locator("#faAiOut").getByText(/Résultat/).waitFor();
+          +  check(prompts.some(p => /Je suis 20 ans/.test(p.text || "") && /Check it/.test(p.text || "")), vp.n + " Writing check sends the text");
+          +  check(await page.locator("#faAiBox").count() === 1, vp.n + " only one AI box per tab");
+          +  await page.locator("#faAiGo").evaluate(b => b.click());
+          +  await page.locator('[data-fitab="grammar"]').click(); await page.waitForTimeout(200);
+          +  check(await page.locator("#faAiBox").count() === 0, vp.n + " no AI box on the grammar tab");
+          +  // Translation screen.
+          +  await page.evaluate(() => { view = "dict"; render(); });
+          +  await page.locator("#faDictInput").waitFor();
+          +  check(await page.locator("#faTrDir option").count() === 3, vp.n + " translation has a direction picker");
+          +  await page.locator("#faDictInput").fill("I love you");
+          +  await page.locator("#faTrDir").selectOption("en-fr");
+          +  await page.locator("#faDictLookup").click();
+          +  await page.locator("#faTranslateOut .fa-tr-main").waitFor({ timeout: 5000 });
+          +  check((await page.locator("#faTranslateOut .fa-tr-main").innerText()).includes("Je t'aime"), vp.n + " shows the translation text");
+          +  check(await page.locator("#faTranslateOut").getByText(/Je t'adore/).count() === 1, vp.n + " shows other ways to say it");
+          +  check(await page.locator("#faTranslateOut").getByText(/formal speech/).count() === 1, vp.n + " shows notes");
+          +  check(await page.locator("#faTrCopy").isVisible() && await page.locator("#faTrListen").isVisible() && await page.locator("#faTrSwap").isVisible(), vp.n + " copy, listen and swap buttons are there");
+          +  check(prompts.some(p => /from English to French/.test(p.text || "")), vp.n + " the chosen direction is in the request");
+          +  check(await page.locator("[data-fa-trhist]").count() === 1, vp.n + " the translation appears under Recent");
+          +  await page.locator("#faTrSwap").click();
+          +  check((await page.locator("#faDictInput").inputValue()).includes("Je t'aime") && await page.locator("#faTrDir").inputValue() === "fr-en", vp.n + " swap moves the result into the box and flips the direction");
+          +  const sizes = await page.locator("#app button:visible").evaluateAll(bs => bs.map(b => b.getBoundingClientRect().height));
+          +  check(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), vp.n + " no horizontal scroll");
+          +  check(errors.length === 0, vp.n + " no page errors " + errors.join("|"));
+          +  await ctx.close();
+          +}
+          +await browser.close();
+          +process.exit(failed ? 1 : 0);
+          diff --git a/scripts/check-app-hub.browser.mjs b/scripts/check-app-hub.browser.mjs
+          index 62dbbe0..80bd92d 100644
+          --- a/scripts/check-app-hub.browser.mjs
+          +++ b/scripts/check-app-hub.browser.mjs
+          @@ -23,7 +23,7 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360,
+             const tiles = await page.locator("#faHub button[data-hub]").count();
+             check(tiles >= 20, vp.n + " the list shows " + tiles + " features");
+             const text = await page.locator("#faHub").innerText();
+          -  for (const word of ["Levels A1", "Flashcards", "Mistakes", "Verb trainer", "Grammar", "Speaking lab", "AI French tutor", "Live tutor", "Sound check", "Dictionary (French first)", "Practice and word of the day", "Translate", "Conjugate", "Writing check", "My classes", "Live sessions", "Assignments", "Account and sign in"])
+          +  for (const word of ["Levels A1", "Flashcards", "Mistakes", "Verb trainer", "Grammar", "Speaking lab", "AI French tutor", "Live tutor", "Sound check", "Dictionary (French first)", "Practice and word of the day", "AI translation", "Conjugate", "Writing check", "My classes", "Live sessions", "Assignments", "Account and sign in"])
+               check(text.includes(word), vp.n + " lists " + word);
+             const small = await page.locator("#faHub button").evaluateAll(els => els.filter(e => e.getBoundingClientRect().height < 44).length);
+             check(small === 0, vp.n + " every button is at least 44px high");
+          diff --git a/scripts/check-french-intelligence.browser.mjs b/scripts/check-french-intelligence.browser.mjs
+          index e593a3e..413766e 100644
+          --- a/scripts/check-french-intelligence.browser.mjs
+          +++ b/scripts/check-french-intelligence.browser.mjs
+          @@ -141,7 +141,6 @@ try {
+               const cases = [
+                 { tab: "ask", input: "#fiInput", action: "#fiAsk" },
+                 { tab: "dict", input: "#fiWord", action: "#fiLookup" },
+          -      { tab: "translate", input: "#fiInput", action: "#fiTranslate" },
+                 { tab: "verbs", input: "#fiVerb", action: "#fiConjugate" },
+                 { tab: "correct", input: "#fiInput", action: "#fiCheck" },
+                 { tab: "grammar", input: "#fiRuleSearch", action: null }
+          @@ -168,11 +167,6 @@ try {
+               await page.locator("#fiLookup").click();
+               await page.locator("#fiAnswer").getByText(/hello|good morning/i).first().waitFor();
+ 
+          -    await page.locator('[data-fitab="translate"]').click();
+          -    await page.locator("#fiInput").fill("Bonjour");
+          -    await page.locator("#fiTranslate").click();
+          -    await page.locator("#fiAnswer .fi-output").getByText(/hello|good morning/i).first().waitFor();
+          -
+               await page.locator('[data-fitab="verbs"]').click();
+               await page.locator("#fiVerb").fill("être");
+               await page.locator("#fiConjugate").click();
+          @@ -244,7 +238,6 @@ try {
+               // Edge inputs must not throw, hang, or create markup.
+               const edgeInputs = [
+                 { tab: "dict", input: "#fiWord", action: "#fiLookup" },
+          -      { tab: "translate", input: "#fiInput", action: "#fiTranslate" },
+                 { tab: "verbs", input: "#fiVerb", action: "#fiConjugate" },
+                 { tab: "grammar", input: "#fiRuleSearch", action: null }
+               ];
+          @@ -270,10 +263,6 @@ try {
+                 await page.locator("#fiLookup").click();
+                 await page.locator("#fiAnswer").getByText(/please/i).first().waitFor();
+               }
+          -    await page.locator('[data-fitab="translate"]').click();
+          -    await page.locator("#fiInput").fill("J’ai besoin d’aide");
+          -    await page.locator("#fiTranslate").click();
+          -    await page.locator("#fiAnswer .fi-output").getByText(/I need help/i).first().waitFor();
+ 
+               await page.locator("#fiHome").click();
+               await page.waitForFunction(() => document.getElementById("hfrenchint")); await page.evaluate(() => window.FAShell && window.FAShell.tab("learn"));
+          @@ -294,7 +283,7 @@ try {
+               await page.getByRole("heading", { name: /Translation/i }).waitFor();
+               await page.locator("#faSignIn").waitFor();
+               console.log(`PASS ${profile.name}: existing Tutor and Dictionary home entry points, unauthenticated feature views render without console errors`);
+          -    console.log(`PASS ${profile.name}: open, all six tabs, dictionary, translation, conjugation, grammar, input edge cases, XSS inputs`);
+          +    console.log(`PASS ${profile.name}: open, all five tabs, dictionary, conjugation, grammar, input edge cases, XSS inputs`);
+               await context.close();
+             }
+             // Offline service-worker acceptance: warm cache online, confirm controller/cache entries, then disconnect.
+          @@ -345,10 +334,6 @@ try {
+             await offlinePage.locator("#fiWord").fill("école");
+             await offlinePage.locator("#fiLookup").click();
+             await offlinePage.locator("#fiAnswer").getByText(/school/i).first().waitFor();
+          -  await offlinePage.locator('[data-fitab="translate"]').click();
+          -  await offlinePage.locator("#fiInput").fill("Bonjour");
+          -  await offlinePage.locator("#fiTranslate").click();
+          -  await offlinePage.locator("#fiAnswer .fi-output").getByText(/hello|good morning/i).first().waitFor();
+             await offlinePage.locator('[data-fitab="verbs"]').click();
+             await offlinePage.locator("#fiVerb").fill("être");
+             await offlinePage.locator("#fiConjugate").click();
+          @@ -367,10 +352,6 @@ try {
+             await offlinePage.locator("#fiWord").fill("école");
+             await offlinePage.locator("#fiLookup").click();
+             await offlinePage.locator("#fiAnswer").getByText(/school/i).first().waitFor();
+          -  await offlinePage.locator('[data-fitab="translate"]').click();
+          -  await offlinePage.locator("#fiInput").fill("Bonjour");
+          -  await offlinePage.locator("#fiTranslate").click();
+          -  await offlinePage.locator("#fiAnswer .fi-output").getByText(/hello|good morning/i).first().waitFor();
+             await offlinePage.locator('[data-fitab="verbs"]').click();
+             await offlinePage.locator("#fiVerb").fill("être");
+             await offlinePage.locator("#fiConjugate").click();
+          diff --git a/scripts/check-french-intelligence.ui-parity.mjs b/scripts/check-french-intelligence.ui-parity.mjs
+          index 4e0fdde..7c6864b 100644
+          --- a/scripts/check-french-intelligence.ui-parity.mjs
+          +++ b/scripts/check-french-intelligence.ui-parity.mjs
+          @@ -17,7 +17,7 @@ const DELIBERATE_DIFFERENCES={
+            "layout-overflow-fix":{reason:"The French Intelligence input sizing rule now includes border-box sizing and a 100% maximum width to eliminate the measured 3px horizontal overflow at 360px; no Writing content or behaviour is changed.",examples:["textarea#fiInput at 360px","empty Writing state","no-issue Writing state","highlighted Writing state"]}
+           };
+           const browser=await chromium.launch({headless:true}),pages={};let compared=0,differences=0;const intentional=[],details=[];
+          -async function snapshot(page,normalizeLegacy=false){return page.evaluate((normalizeLegacy)=>{const app=document.querySelector("#app");app?.querySelectorAll("details").forEach(details=>{details.open=true;});/* The Dictionary practice section (Word of the day, Quick practice) is new and has its own browser check; it is left out of this legacy comparison. */const appFull=app;const appView=app?(()=>{const c=app.cloneNode(true);c.querySelectorAll(".fi-practice").forEach(n=>n.remove());return c;})():app;const active=document.activeElement;let visibleText=(appView?.textContent||"").replace(/\s+/g," ").trim();let innerHTML=(appView?.innerHTML||"").replace(/>\s+</g,"><").replace(/\s+/g," ").replace(/=\s*"([^"]*)"/g,'="$1"').trim();let layoutOverflowFix=false;if(normalizeLegacy){visibleText=visibleText.split("Il faut ne pas oublier.").join("J'ai décidé de ne pas partir.");innerHTML=innerHTML.split("Il faut ne pas oublier.").join("J'ai décidé de ne pas partir.");const oldRule=".fi-input{display:block;width:100%;font:inherit;padding:12px;";const fixedRule=".fi-input{display:block;width:100%;box-sizing:border-box;max-width:100%;font:inherit;padding:12px;";if(innerHTML.includes(oldRule)){innerHTML=innerHTML.split(oldRule).join(fixedRule);visibleText=visibleText.split(oldRule).join(fixedRule);layoutOverflowFix=true;}}else{const stageACssRules=[".fi-wrap a{color:inherit;text-decoration:underline;text-decoration-thickness:.08em;text-underline-offset:3px}",".fi-dict-suggestions{display:flex;flex-wrap:wrap;gap:6px;min-width:0;max-width:100%}",".fi-dict-suggestions button{max-width:100%;white-space:normal;overflow-wrap:anywhere;color:var(--tx,#1d2433);background:var(--card,#fff);border:1px solid var(--bd,#e5e1d8);border-radius:8px;padding:6px 10px}",".fi-imported-entry{min-width:0;max-width:100%;overflow-wrap:anywhere}",".fi-imported-entry+ .fi-imported-entry{border-top:1px solid var(--bd,#e5e1d8);margin-top:12px;padding-top:12px}"];for(const rule of stageACssRules){visibleText=visibleText.split(rule).join("");innerHTML=innerHTML.split(rule).join("");}}return{visibleText,innerHTML,layoutOverflowFix,activeElement:active?.id||active?.getAttribute("data-fitab")||active?.getAttribute("data-fiprompt")||active?.tagName||""};},normalizeLegacy);}
+          +async function snapshot(page,normalizeLegacy=false){return page.evaluate((normalizeLegacy)=>{document.querySelectorAll('#app [data-fitab="translate"]').forEach(e=>e.remove());const app=document.querySelector("#app");app?.querySelectorAll("details").forEach(details=>{details.open=true;});/* The Dictionary practice section (Word of the day, Quick practice) is new and has its own browser check; it is left out of this legacy comparison. */const appFull=app;const appView=app?(()=>{const c=app.cloneNode(true);c.querySelectorAll(".fi-practice").forEach(n=>n.remove());return c;})():app;const active=document.activeElement;let visibleText=(appView?.textContent||"").replace(/\s+/g," ").trim();let innerHTML=(appView?.innerHTML||"").replace(/>\s+</g,"><").replace(/\s+/g," ").replace(/=\s*"([^"]*)"/g,'="$1"').trim();let layoutOverflowFix=false;if(normalizeLegacy){visibleText=visibleText.split("Il faut ne pas oublier.").join("J'ai décidé de ne pas partir.");innerHTML=innerHTML.split("Il faut ne pas oublier.").join("J'ai décidé de ne pas partir.");const oldRule=".fi-input{display:block;width:100%;font:inherit;padding:12px;";const fixedRule=".fi-input{display:block;width:100%;box-sizing:border-box;max-width:100%;font:inherit;padding:12px;";if(innerHTML.includes(oldRule)){innerHTML=innerHTML.split(oldRule).join(fixedRule);visibleText=visibleText.split(oldRule).join(fixedRule);layoutOverflowFix=true;}}else{const stageACssRules=[".fi-wrap a{color:inherit;text-decoration:underline;text-decoration-thickness:.08em;text-underline-offset:3px}",".fi-dict-suggestions{display:flex;flex-wrap:wrap;gap:6px;min-width:0;max-width:100%}",".fi-dict-suggestions button{max-width:100%;white-space:normal;overflow-wrap:anywhere;color:var(--tx,#1d2433);background:var(--card,#fff);border:1px solid var(--bd,#e5e1d8);border-radius:8px;padding:6px 10px}",".fi-imported-entry{min-width:0;max-width:100%;overflow-wrap:anywhere}",".fi-imported-entry+ .fi-imported-entry{border-top:1px solid var(--bd,#e5e1d8);margin-top:12px;padding-top:12px}"];for(const rule of stageACssRules){visibleText=visibleText.split(rule).join("");innerHTML=innerHTML.split(rule).join("");}}return{visibleText,innerHTML,layoutOverflowFix,activeElement:active?.id||active?.getAttribute("data-fitab")||active?.getAttribute("data-fiprompt")||active?.tagName||""};},normalizeLegacy);}
+           function firstDifferenceSegment(legacyText,newText){let index=0;const shared=Math.min(legacyText.length,newText.length);while(index<shared&&legacyText[index]===newText[index])index++;const start=Math.max(0,index-30);return{index,legacy:legacyText.slice(start,start+60),new:newText.slice(start,start+60)};}
+           async function compareState(label,category=null){
+            const pairs=[["desktop",pages.legacy,pages.compat],["mobile",pages.mobileLegacy,pages.mobileCompat]];
+          @@ -59,8 +59,6 @@ try{
+            for(const q of asks){for(const p of Object.values(pages))await clickTab(p,"ask");for(const p of Object.values(pages)){await p.locator("#fiInput").fill(q);await p.locator("#fiAsk").click();}const category=["What is the best way to learn the language?","How do I write a message?","Comment utiliser dans et en ?"].includes(q)?"age-substring-guard":null;await compareState("ask input "+JSON.stringify(q),category);if(category)await assertCompatText(/I can answer|I couldn't match|Try asking/i,"non-age question uses normal fallback");}
+            const dictionary=["bonjour","école","s'il vous plaît","amour","unknown-word-xyz","pays","enfant"];
+            for(const q of dictionary){for(const p of Object.values(pages))await clickTab(p,"dict");for(const p of Object.values(pages)){await p.locator("#fiWord").fill(q);await p.locator("#fiLookup").click();}await compareState("dictionary input "+JSON.stringify(q),["pays","enfant"].includes(q)?["dictionary-notes","dictionary-french-first","dictionary-pronunciation"]:q==="unknown-word-xyz"?"dictionary-stage-a":q==="s'il vous plaît"?"dictionary-pronunciation":["dictionary-french-first","dictionary-pronunciation"]);if(q==="pays")await assertCompatText(/Always masculine: un pays/,"pays usage note");if(q==="enfant")await assertCompatText(/same for boys and girls/,"enfant usage note");}
+          - const translations=["Bonjour","Merci","Thank you","Je suis étudiant","unknown phrase xyz","J’ai besoin d’aide","Je suis fatiguée.","Bonjour madame"];
+          - for(const q of translations){for(const p of Object.values(pages))await clickTab(p,"translate");for(const p of Object.values(pages)){await p.locator("#fiInput").fill(q);await p.locator("#fiTranslate").click();}await compareState("French-to-English input "+JSON.stringify(q),"translation-coverage");if(q==="Je suis étudiant"){await assertCompatText(/Ambiguous — no full translation offered/,"partial translation must be ambiguous");assert.doesNotMatch(await pages.compat.locator("#fiAnswer").innerText(),/I am student/);}}
+            const verbs=["être","avoir","aller","faire","venir","prendre","pouvoir","vouloir","devoir","savoir","dire","écrire","lire","boire","dormir","partir","sortir","mettre","recevoir","ouvrir","croire","courir","connaître","comprendre","apprendre","surprendre","reprendre","voir","vivre","suivre","tenir","obtenir","devenir","revenir","retenir","mourir","promettre","permettre","remettre","conduire","envoyer","acheter","lever","préférer","espérer","appeler","jeter","payer","voyager","changer","partager","ranger","lancer","placer","avancer","finir","choisir","réussir","grandir","remplir","obéir","réfléchir","vendre","attendre","entendre","répondre","perdre","rendre","descendre","parler","manger","commencer","hiver","super","hier","soir","livre","noir","mère"];
+            const newVerbs=new Set(["connaître","comprendre","apprendre","surprendre","reprendre","voir","vivre","suivre","tenir","obtenir","devenir","revenir","retenir","mourir","promettre","permettre","remettre","conduire","envoyer","acheter","lever","préférer","espérer","appeler","jeter","payer","voyager","changer","partager","ranger","lancer","placer","avancer","hiver","super","hier","soir","livre","noir","mère"]);
+            for(const v of verbs){for(const p of Object.values(pages))await clickTab(p,"verbs");for(const p of Object.values(pages)){await p.locator("#fiVerb").fill(v);await p.locator("#fiConjugate").click();}await compareState("conjugation input "+JSON.stringify(v),["conjugate-selector",newVerbs.has(v)?"conjugation-table":null]);if(["hiver","super","hier","soir","livre","noir","mère"].includes(v))await assertCompatText(/No conjugation pattern is available/,"non-verb rejected: "+v);}
+          diff --git a/scripts/check-tutor-live.mjs b/scripts/check-tutor-live.mjs
+          index fbe1d53..c7bcf77 100644
+          --- a/scripts/check-tutor-live.mjs
+          +++ b/scripts/check-tutor-live.mjs
+          @@ -12,7 +12,7 @@ check(core.filter(x => x === "/features/ui-shell.mjs").length === 1, "sw.js cach
+           check(readFileSync("index.html", "utf8").includes('src="/features/ui-shell.mjs"') && /fa_theme/.test(readFileSync("index.html", "utf8")), "index.html loads the UI shell and sets the saved theme before painting");
+           check(core.includes("/features/live-voice.js"), "sw.js still caches the voice engine");
+           check(new Set(core).size === core.length, "sw.js CORE has no duplicate entries");
+          -check(Number(sw.match(/const V="fa-v(\d+)"/)[1]) >= 57, "sw.js version was bumped");
+          +check(Number(sw.match(/const V="fa-v(\d+)"/)[1]) >= 58, "sw.js version was bumped");
+           check(readFileSync("index.html", "utf8").includes('src="/features/tutor-live.mjs"'), "index.html loads the live room");
+           check(lv.includes("window.FALiveVoice") && lv.includes("fa-live-state"), "the voice engine exposes start, stop and state events");
+           check(/function mount\(\) \{[^}]*return;/.test(lv), "the engine no longer adds its own panel to the tutor page");
+          @@ -23,5 +23,7 @@ check(!/SpeechRecognition|speechSynthesis|FATutorLive|getUserMedia|WebSocket/.te
+           check(readFileSync("features/app-hub.mjs", "utf8").includes("Live tutor"), "the All features page lists the live conversation");
+           check(!/faDictMode|Dictionary lookup|Sources: Wiktionnaire|faDictSourceLinks\(\)/.test(ai.slice(ai.indexOf("function faDictionaryView"), ai.indexOf("async function faLessonRequest"))), "the AI screen is translation only: no dictionary mode, output or source list");
+           check(/<h1>🌐 Translation<\/h1>/.test(ai), "the AI screen is titled Translation");
+          +check(readFileSync("features/ai-tools.mjs","utf8").includes("FATutorAI") && ai.includes("window.FATutorAI") && sw.includes("/features/ai-tools.mjs") && readFileSync("index.html","utf8").includes("/features/ai-tools.mjs"), "AI help for French Intelligence is wired in (module, bridge, cache, page)");
+          +check(!/data-fitab="translate"|\["translate","/.test(readFileSync("features/french-intelligence-compat.mjs","utf8")), "French Intelligence no longer has its own Translate tab");
+           check(!/Léo/.test(room + lv + ai), "the bot is called Académie everywhere");
+           process.exit(failed ? 1 : 0);
+          diff --git a/sw.js b/sw.js
+          index 4f0a24f..ce314d5 100644
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,4 +1,4 @@
+          -const V="fa-v57",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+          +const V="fa-v58",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+           self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
+           self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&k!==AUD).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+           async function ranged(req,res){const h=req.headers.get("range");if(!h)return res;const b=await res.arrayBuffer(),m=/bytes=(\d+)-(\d*)/.exec(h);if(!m)return res;const s=+m[1],e=m[2]?Math.min(+m[2],b.byteLength-1):b.byteLength-1;
+          UI1_PATCH_EOF
+          git apply --check /tmp/ui1.patch
+          git apply --index /tmp/ui1.patch
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | wc -l)" -eq 11
+          cp features/ui-shell.mjs /tmp/x.mjs; node --check /tmp/x.mjs
+          cp features/ai-tools.mjs /tmp/x.mjs; node --check /tmp/x.mjs; node --check features/ai-classroom.js
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-tutor-live.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node scripts/check-french-intelligence-core.mjs
+          node scripts/check-golden-v4.mjs
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Generate isolated test runtime configuration
+        env:
+          FA_SUPABASE_URL: https://ci-placeholder.supabase.co
+          FA_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+        run: node scripts/build-runtime-config.mjs
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173 BASE_URL=http://127.0.0.1:4173
+          for s in check-ai-tools.browser check-ui-shell.browser check-tutor-live-engine.browser check-tutor-live.browser check-live-voice-browser check-app-hub.browser check-tutor-retry-browser check-dictionary-stage-a.browser check-french-intelligence.browser check-french-intelligence.ui-parity check-tutor-renderer check-dictionary-practice.browser check-dictionary-phrases.browser check-dictionary-pronunciation.browser check-dictionary-e1.browser check-dictionary-builtin-french.browser; do
+            echo "== $s"; node scripts/$s.mjs
+          done
+
+      - name: Commit and push to the same preview branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'App: AI help in French Intelligence, better AI translation, Translate tab removed (generated)'
+          git push origin HEAD:refs/heads/feat/academie-gemini-live
