@@ -1,0 +1,187 @@
+name: Fixes - friendly AI limit message, hide dictionary source links
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/fixes1-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restyle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/academie-gemini-live
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = "8f18cea30fc5ca7b04a4c5ce401c8a9385737724" || echo "NOTE: the branch has moved on since this change was prepared"
+          cat > /tmp/ui1.patch <<'UI1_PATCH_EOF'
+          diff --git a/features/ai-classroom.js b/features/ai-classroom.js
+          index 1c07735..6981858 100644
+          --- a/features/ai-classroom.js
+          +++ b/features/ai-classroom.js
+          @@ -300,7 +300,23 @@
+               render();
+             };
+             function faNeedSignIn() { if (typeof AUTH !== "undefined" && AUTH && AUTH.user) return true; view = "auth"; render(); return false; }
+          -  async function faTutorRequest(payload) { return api("/functions/v1/" + FA_TUTOR_FUNCTION_SLUG, { m: "POST", body: payload }); }
+          +  const FA_AI_ERRORS = {
+          +    quota_exceeded: "You have used today's free AI questions (25 a day). They come back tomorrow, and everything else in the app still works.",
+          +    quota_unavailable: "Académie AI cannot check your daily allowance right now. Please try again in a moment.",
+          +    provider_rate_limit: "The AI is busy right now. Please try again in a few seconds.",
+          +    provider_timeout: "The AI took too long to answer. Please try again.",
+          +    provider_unavailable: "The AI is temporarily unavailable. Please try again shortly.",
+          +    not_signed_in: "Please sign in to use the AI tutor.",
+          +    invalid_request: "That message could not be sent. Please check it and try again."
+          +  };
+          +  function faFriendlyAiError(error) {
+          +    const raw = String((error && error.message) || error || "").trim();
+          +    return FA_AI_ERRORS[raw] || raw;
+          +  }
+          +  async function faTutorRequest(payload) {
+          +    try { return await api("/functions/v1/" + FA_TUTOR_FUNCTION_SLUG, { m: "POST", body: payload }); }
+          +    catch (error) { const e = new Error(faFriendlyAiError(error)); e.code = String((error && error.message) || ""); throw e; }
+          +  }
+             async function faLoadDailySdk() {
+               const available = window.DailyIframe || window.Daily;
+               if (available && typeof available.createFrame === "function") return available;
+          diff --git a/features/ai-tools.mjs b/features/ai-tools.mjs
+          index d6b46dd..465ce80 100644
+          --- a/features/ai-tools.mjs
+          +++ b/features/ai-tools.mjs
+          @@ -63,7 +63,7 @@ function mount() {
+                 if (!r || typeof r.text !== "string" || !r.text.trim()) throw new Error(r && r.message ? r.message : "The AI did not return an answer.");
+                 out.innerHTML = (AI().markdown ? AI().markdown(r.text) : esc(r.text)) + '<p class="fi-muted" role="note">AI answers can contain mistakes. Check important points in a dictionary or grammar reference.</p>';
+               } catch (e) {
+          -      out.textContent = (e && e.message ? e.message : "The AI could not answer just now.") + " Please try again.";
+          +      out.textContent = (e && e.message ? e.message : "The AI could not answer just now. Please try again.");
+               } finally { go.disabled = false; go.textContent = label; }
+             };
+             byId("faAiGo").addEventListener("click", run);
+          diff --git a/features/dictionary-card.mjs b/features/dictionary-card.mjs
+          index 9a6ba52..4c6e90c 100644
+          --- a/features/dictionary-card.mjs
+          +++ b/features/dictionary-card.mjs
+          @@ -44,7 +44,7 @@ export function renderImportedCardHtml(d) {
+                   (plural.length ? '<p class="fi-muted">Pluriel : ' + esc(plural.join(", ")) + "</p>" : "") + "</section>";
+               }).join("");
+               return '<section class="fi-imported-entry"><h3>' + esc(item.word || d.word) + "</h3>" + '<div data-fi-brief></div>' + groupHtml +
+          -      '<p style="font-size:.85em">Sources : <a href="https://en.wiktionary.org/wiki/' + encodeURIComponent(String(item.word || d.word)) + '" target="_blank" rel="noopener noreferrer">Wiktionary</a> (CC BY-SA 4.0) \u00b7 <a href="https://fr.wiktionary.org/wiki/' + encodeURIComponent(String(item.word || d.word)) + '" target="_blank" rel="noopener noreferrer">Wiktionnaire</a> (CC BY-SA 3.0) \u00b7 <a href="https://fr.wiktionary.org/wiki/' + encodeURIComponent(String(item.word || d.word)) + '?action=history" target="_blank" rel="noopener noreferrer">auteurs</a></p></section>';
+          +      '<p class="fa-src" style="font-size:.85em">Sources : <a href="https://en.wiktionary.org/wiki/' + encodeURIComponent(String(item.word || d.word)) + '" target="_blank" rel="noopener noreferrer">Wiktionary</a> (CC BY-SA 4.0) \u00b7 <a href="https://fr.wiktionary.org/wiki/' + encodeURIComponent(String(item.word || d.word)) + '" target="_blank" rel="noopener noreferrer">Wiktionnaire</a> (CC BY-SA 3.0) \u00b7 <a href="https://fr.wiktionary.org/wiki/' + encodeURIComponent(String(item.word || d.word)) + '?action=history" target="_blank" rel="noopener noreferrer">auteurs</a></p></section>';
+             }).join("") + "</div>";
+           }
+ 
+          diff --git a/features/dictionary-rich-view.mjs b/features/dictionary-rich-view.mjs
+          index 2e0a2ee..10dcb8c 100644
+          --- a/features/dictionary-rich-view.mjs
+          +++ b/features/dictionary-rich-view.mjs
+          @@ -64,7 +64,7 @@ export function renderRichHtml(word, entry, { showSensitive = false } = {}) {
+               (entry.ipa ? '<p class="fi-muted">Pronunciation: ' + escapeHtml(entry.ipa) + "</p>" : "") + groups +
+               (entry.phrases?.length ? "<p><b>Phrases:</b> " + escapeHtml(entry.phrases.join(" \u00b7 ")) + "</p>" : "") +
+               (entry.related?.length ? "<p><b>Related words:</b> " + escapeHtml(entry.related.join(", ")) + "</p>" : "") +
+          -    toggle + '<span class="fi-tag">Source: <a href="https://en.wiktionary.org/wiki/' + encodeURIComponent(word) + '" target="_blank" rel="noopener noreferrer">Wiktionary</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>) \u00b7 <a href="https://en.wiktionary.org/wiki/' + encodeURIComponent(word) + '?action=history" target="_blank" rel="noopener noreferrer">authors</a> \u00b7 shared under the same licence</span></div>';
+          +    toggle + '<span class="fi-tag fa-src">Source: <a href="https://en.wiktionary.org/wiki/' + encodeURIComponent(word) + '" target="_blank" rel="noopener noreferrer">Wiktionary</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>) \u00b7 <a href="https://en.wiktionary.org/wiki/' + encodeURIComponent(word) + '?action=history" target="_blank" rel="noopener noreferrer">authors</a> \u00b7 shared under the same licence</span></div>';
+           }
+ 
+           // ---- French view ----
+          diff --git a/features/ui-shell.mjs b/features/ui-shell.mjs
+          index 9343596..7951c1a 100644
+          --- a/features/ui-shell.mjs
+          +++ b/features/ui-shell.mjs
+          @@ -91,7 +91,7 @@ button.g{background:var(--glass);border-color:var(--glass-bd);border-radius:14px
+           #app textarea.inp,#app .fi-input,#app select.inp,#app input.inp{display:block;width:100%;margin:6px 0 10px;padding:12px}
+           #app .card>label{display:block;margin-top:6px}
+           #app>.top2 #tacc,#app>.top2 #tinst{display:none}#app>.top2:not(:has(button:not(#tacc):not(#tinst))){display:none}
+          -#app .fi-hero{padding:12px 16px;border-radius:18px;margin:8px 0}#app .fi-hero h1{font-size:20px;margin:2px 0}#app .fi-hero p,#app .fi-wrap>.fi-note,#app .fi-wrap>.fi-source{display:none}
+          +#app .fi-hero{padding:12px 16px;border-radius:18px;margin:8px 0}#app .fi-hero h1{font-size:20px;margin:2px 0}#app .fi-hero p,#app .fi-wrap>.fi-note,#app .fi-wrap>.fi-source,#app .fa-src{display:none}
+           #app .fi-grid{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;margin:8px 0;scrollbar-width:none}#app .fi-grid::-webkit-scrollbar{display:none}
+           #app .fi-tab{flex:0 0 auto;width:auto;min-width:104px;min-height:56px;padding:8px 12px;border-radius:16px;background:var(--glass);border:1px solid var(--glass-bd);text-align:left}
+           #app .fi-tab .fi-muted{display:none}#app .fi-tab.active{border:2px solid var(--ac);box-shadow:0 0 14px rgba(60,110,255,.4)}
+          diff --git a/node_modules b/node_modules
+          new file mode 120000
+          index 0000000..319d131
+          --- /dev/null
+          +++ b/node_modules
+          @@ -0,0 +1 @@
+          +../base/node_modules
+          \ No newline at end of file
+          diff --git a/scripts/check-dictionary-stage-a.browser.mjs b/scripts/check-dictionary-stage-a.browser.mjs
+          index a607e50..2800811 100644
+          --- a/scripts/check-dictionary-stage-a.browser.mjs
+          +++ b/scripts/check-dictionary-stage-a.browser.mjs
+          @@ -34,7 +34,7 @@ try{
+                 const text=await page.locator("#fiAnswer").innerText();
+                 assert.ok(text.includes(word),profile.name+" displays "+word);
+                 const status=importedData[word][4].status;
+          -      assert.match(text,/Sources? ?:/);assert.doesNotMatch(text,/pas encore relu|not yet reviewed|francophone|needs French-speaker/i,profile.name+" shows no review label for "+word+" ("+status+")");
+          +      assert.match(await page.locator("#fiAnswer").textContent(),/Sources? ?:/);assert.doesNotMatch(text,/Sources? ?:/,profile.name+" hides the source links on the page");assert.doesNotMatch(text,/pas encore relu|not yet reviewed|francophone|needs French-speaker/i,profile.name+" shows no review label for "+word+" ("+status+")");
+                 for(const sense of importedData[word][4].senses||[])if(sense.label)assert.ok(text.includes("("+sense.label+")"),profile.name+" displays register label for "+word);
+                 const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth);
+                 assert.equal(overflow,false,profile.name+" must not scroll horizontally at "+profile.viewport.width+"px");
+          UI1_PATCH_EOF
+          git apply --check /tmp/ui1.patch
+          git apply --index /tmp/ui1.patch
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | wc -l)" -eq 7
+          cp features/ui-shell.mjs /tmp/x.mjs; node --check /tmp/x.mjs
+          cp features/ai-tools.mjs /tmp/x.mjs; node --check /tmp/x.mjs; node --check features/ai-classroom.js
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-tutor-live.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node scripts/check-french-intelligence-core.mjs
+          node scripts/check-golden-v4.mjs
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Generate isolated test runtime configuration
+        env:
+          FA_SUPABASE_URL: https://ci-placeholder.supabase.co
+          FA_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+        run: node scripts/build-runtime-config.mjs
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173 BASE_URL=http://127.0.0.1:4173
+          for s in check-ai-tools.browser check-ui-shell.browser check-tutor-live-engine.browser check-tutor-live.browser check-live-voice-browser check-app-hub.browser check-tutor-retry-browser check-dictionary-stage-a.browser check-french-intelligence.browser check-french-intelligence.ui-parity check-tutor-renderer check-dictionary-practice.browser check-dictionary-phrases.browser check-dictionary-pronunciation.browser check-dictionary-e1.browser check-dictionary-builtin-french.browser; do
+            echo "== $s"; node scripts/$s.mjs
+          done
+
+      - name: Commit and push to the same preview branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'App: friendly AI limit message, hide dictionary source links (generated)'
+          git push origin HEAD:refs/heads/feat/academie-gemini-live
