@@ -21,7 +21,7 @@ const SECTIONS = [
     { i: "🔤", n: "Conjugate", d: "Verb forms in several tenses.", act: { fi: "verbs" } },
     { i: "✍️", n: "Writing check", d: "Catch common mistakes in your French.", act: { fi: "correct" } },
     { i: "📘", n: "Grammar guide", d: "Searchable grammar rules.", act: { fi: "grammar" } },
-    { i: "🌐", n: "AI translation", d: "Translate French and English text with AI.", act: { click: "hdict" } }
+    { i: "🌐", n: "AI translation", d: "Translate French and English text with Académie.", act: { click: "hdict" } }
   ] },
   { t: "Classes et sessions en direct", items: [
     { i: "👥", n: "My classes", d: "Join a class with its code. Each class has a video room 📹, an audio room 🎧 and recordings 🎞.", act: { scrollText: ["My classes", "Save your progress"] } },
@@ -129,7 +129,7 @@ function ensureCard() {
   if (!anchor || !app.querySelector(".lv")) return; // only on the home screen
   const card = document.createElement("div");
   card.className = "card";
-  card.innerHTML = '<button type="button" id="hhub" style="width:100%;min-height:48px">🧭 All features</button><p class="mu" style="margin:8px 0 0">Levels, flashcards, speaking lab, AI tutor, dictionary, practice, classes and live sessions — all in one list.</p>';
+  card.innerHTML = '<button type="button" id="hhub" style="width:100%;min-height:48px">🧭 All features</button><p class="mu" style="margin:8px 0 0">Levels, flashcards, speaking lab, Académie tutor, dictionary, practice, classes and live sessions — all in one list.</p>';
   anchor.before(card);
 }
 export function startHub() {

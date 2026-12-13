@@ -23,21 +23,21 @@ const EXAMPLES = ["Explain ne … pas", "When do I use tu and vous?", "Explain p
 const TOOLS = {
   fiAsk: {
     h: "Ask about French", btn: "✨ Explain", empty: "Type your question first.",
-    hint: "Académie AI explains in English with French examples.",
+    hint: "Académie explains in English with French examples.",
     form: () => '<label class="fi-label" for="fiInput">Your question</label><textarea class="fi-input" id="fiInput" rows="3" maxlength="1500" placeholder="Example: Why do we say « j\'ai vingt ans » instead of « je suis vingt ans » ?"></textarea>' +
       '<div class="fi-row" style="margin:8px 0">' + EXAMPLES.map((x, i) => '<button type="button" class="g" data-faai-ex="' + i + '" style="min-height:44px">' + esc(x) + '</button>').join("") + '</div>',
     read: () => byId("fiInput")?.value.trim() || "", prompt: promptAsk
   },
   fiConjugate: {
     h: "Verb conjugator", btn: "✨ Conjugate", empty: "Type a verb first.",
-    hint: "Any French verb, any tense. Académie AI shows the table, the auxiliary and example sentences.",
+    hint: "Any French verb, any tense. Académie shows the table, the auxiliary and example sentences.",
     form: () => '<label class="fi-label" for="fiVerb">Verb (infinitive)</label><input class="fi-input" id="fiVerb" value="être" placeholder="Infinitive, e.g. parler" maxlength="40">' +
       '<label class="fi-label" for="fiTense">Tense</label><select class="fi-input" id="fiTense" aria-label="Conjugation tense">' + TENSES.map(t => '<option value="' + t[0] + '">' + t[1] + '</option>').join("") + '</select>',
     read: () => byId("fiVerb")?.value.trim() || "", prompt: v => promptVerb(v, byId("fiTense")?.value || "présent")
   },
   fiCheck: {
     h: "French writing checker", btn: "✨ Check my writing", empty: "Write or paste your French text first.",
-    hint: "Académie AI corrects the text, explains each mistake and suggests a more natural version.",
+    hint: "Académie corrects the text, explains each mistake and suggests a more natural version.",
     form: () => '<label class="fi-label" for="fiInput">Paste your French text</label><textarea class="fi-input" id="fiInput" rows="5" maxlength="3000" placeholder="Write or paste a sentence…"></textarea>',
     read: () => byId("fiInput")?.value.trim() || "", prompt: promptWriting
   }
@@ -56,14 +56,14 @@ function mount() {
   const run = async () => {
     const out = byId("faAiOut"), go = byId("faAiGo"), input = tool.read();
     if (!input) { out.textContent = tool.empty; return; }
-    if (!ready()) { out.textContent = "Please sign in to use the AI help."; return; }
+    if (!ready()) { out.textContent = "Please sign in to use Académie."; return; }
     go.disabled = true; const label = go.textContent; go.textContent = "Thinking…"; out.textContent = "";
     try {
       const r = await AI().request({ mode: "chat", level: "none", text: tool.prompt(input) });
-      if (!r || typeof r.text !== "string" || !r.text.trim()) throw new Error(r && r.message ? r.message : "The AI did not return an answer.");
+      if (!r || typeof r.text !== "string" || !r.text.trim()) throw new Error(r && r.message ? r.message : "Académie did not return an answer.");
       out.innerHTML = (AI().markdown ? AI().markdown(r.text) : esc(r.text)) + '<p class="fi-muted" role="note">AI answers can contain mistakes. Check important points in a dictionary or grammar reference.</p>';
     } catch (e) {
-      out.textContent = (e && e.message ? e.message : "The AI could not answer just now. Please try again.");
+      out.textContent = (e && e.message ? e.message : "Académie could not answer just now. Please try again.");
     } finally { go.disabled = false; go.textContent = label; }
   };
   byId("faAiGo").addEventListener("click", run);

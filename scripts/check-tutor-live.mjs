@@ -16,7 +16,7 @@ check(Number(sw.match(/const V="fa-v(\d+)"/)[1]) >= 59, "sw.js version was bumpe
 check(readFileSync("index.html", "utf8").includes('src="/features/tutor-live.mjs"'), "index.html loads the live room");
 check(lv.includes("window.FALiveVoice") && lv.includes("fa-live-state"), "the voice engine exposes start, stop and state events");
 check(/function mount\(\) \{[^}]*return;/.test(lv), "the engine no longer adds its own panel to the tutor page");
-check(!ai.includes('id="faLivePanel"') && ai.includes('id="faTutorLive"'), "the tutor page has one launcher card and no second live panel");
+check(!ai.includes('id="faLivePanel"') && !ai.includes('id="faTutorLive"'), "the tutor page has no live card (the live room has its own place)");
 check(!ai.includes("FATutorLive"), "ai-classroom.js has no extra voice bridge");
 check(room.includes("FALiveVoice") && room.includes("faLiveTranscript") && room.includes("faLiveStart"), "the room drives the engine through its own controls");
 check(!/SpeechRecognition|speechSynthesis|FATutorLive|getUserMedia|WebSocket/.test(room), "the room has no voice logic of its own");
