@@ -1,0 +1,195 @@
+name: Fixes 2 - lesson transcript, extra examples, Practice open in Dictionary
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/fixes2-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restyle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/academie-gemini-live
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = "e74ff618f3a49e30af5f465650d9800a79acc67f" || echo "NOTE: the branch has moved on since this change was prepared"
+          cat > /tmp/ui1.patch <<'UI1_PATCH_EOF'
+          diff --git a/features/ai-classroom.js b/features/ai-classroom.js
+          index 6981858..9c3ae5b 100644
+          --- a/features/ai-classroom.js
+          +++ b/features/ai-classroom.js
+          @@ -705,14 +705,13 @@
+               try {
+                 let response;
+                 if (examplesOnly) {
+          -        response = await faTutorRequest({ mode: "examples", level: L[cur].id, key: key(cur, cj), title: lesson.t,
+          -          focus: String(lesson.grammar || "").replace(/<[^>]*>/g, " ").slice(0, 700),
+          -          phrases: (lesson.scenes || []).slice(0, 8).map((s) => s[1]).join("; ").slice(0, 600) });
+          -        const data = response && response.data;
+          -        if (!data || !Array.isArray(data.examples)) throw new Error("The tutor returned examples in an unexpected format.");
+          -        box.innerHTML = '<div class="card"><h2>📝 Extra examples · ' + faSafe(L[cur].id) + "</h2>" +
+          -          data.examples.map((x, i) => '<div style="margin:12px 0"><b>' + (i + 1) + '.</b><div class="fr">' + faSafe(x.fr || "") + '</div><div class="en">' + faSafe(x.en || "") + "</div></div>").join("") +
+          -          (data.tip ? '<p class="mu"><b>Study tip:</b> ' + faSafe(data.tip) + "</p>" : "") + "</div>";
+          +        const exPrompt = "Write 8 new French example sentences for a CEFR " + L[cur].id + " student on this lesson: " + lesson.t +
+          +          ". Grammar focus: " + String(lesson.grammar || "").replace(/<[^>]*>/g, " ").slice(0, 500) +
+          +          ". Phrases already taught: " + (lesson.scenes || []).slice(0, 8).map((s) => s[1]).join("; ").slice(0, 400) +
+          +          ". Use a numbered list. For each item write the French sentence in bold, then its English meaning on the next line. Keep sentences short and useful. End with one short study tip.";
+          +        response = await faTutorRequest({ mode: "examples", level: L[cur].id, text: exPrompt });
+          +        if (!response || typeof response.text !== "string" || !response.text.trim()) throw new Error("The tutor returned examples in an unexpected format.");
+          +        box.innerHTML = '<div class="card"><h2>📝 Extra examples · ' + faSafe(L[cur].id) + '</h2><div class="fa-answer" style="line-height:1.7">' + faMarkdown(response.text) + "</div></div>";
+                 } else {
+                   const prompt = "Create a detailed but clear lesson expansion for a CEFR " + L[cur].id + " student. Topic: " + lesson.t +
+                     ". Current explanation: " + String(lesson.grammar || "").replace(/<[^>]*>/g, " ").slice(0, 700) +
+          @@ -720,7 +719,7 @@
+                     ". Teach step by step in English, add French examples with English translations, explain common mistakes, and finish with a short practice exercise and answer key. Make it substantially more detailed than a quick summary.";
+                   response = await faTutorRequest({ mode: "chat", level: L[cur].id, text: prompt });
+                   if (!response || typeof response.text !== "string") throw new Error("The tutor returned an unexpected lesson format.");
+          -        box.innerHTML = '<div class="card"><h2>📘 Expanded lesson · ' + faSafe(L[cur].id) + '</h2><div style="white-space:pre-wrap;line-height:1.7">' + faSafe(response.text) + "</div></div>";
+          +        box.innerHTML = '<div class="card"><h2>📘 Expanded lesson · ' + faSafe(L[cur].id) + '</h2><div class="fa-answer" style="line-height:1.7">' + faMarkdown(response.text) + "</div></div>";
+                 }
+               } catch (error) { box.innerHTML = '<div class="card"><div class="err">' + faSafe((error && error.message) || "Could not generate extra teaching just now.") + "</div></div>"; }
+               finally { if (button) { button.disabled = false; button.textContent = examplesOnly ? "📝 Generate 8 extra examples" : "📘 Expand this lesson with AI"; } }
+          diff --git a/features/dictionary-practice.mjs b/features/dictionary-practice.mjs
+          index d8556b8..1c56331 100644
+          --- a/features/dictionary-practice.mjs
+          +++ b/features/dictionary-practice.mjs
+          @@ -150,6 +150,7 @@ export async function mountPractice(panel, { fetchImpl = globalThis.fetch, rng =
+             if (!panel || panel.querySelector(".fi-practice")) return null;
+             const host = document.createElement("details");
+             host.className = "fi-practice";
+          +  host.open = true;
+             host.innerHTML = '<summary lang="fr" style="min-height:44px;display:flex;align-items:center;cursor:pointer"><b>Pratique</b>&nbsp;· mot du jour et quiz</summary><div class="fi-practice-body fi-muted" lang="fr">Chargement…</div>';
+             const anchor = panel.querySelector("#fiLookup");
+             if (anchor) anchor.after(host); else panel.append(host);
+          diff --git a/features/french-intelligence-compat.mjs b/features/french-intelligence-compat.mjs
+          index 7cc93bf..f1a5d03 100644
+          --- a/features/french-intelligence-compat.mjs
+          +++ b/features/french-intelligence-compat.mjs
+          @@ -25,7 +25,7 @@ function rootStyle(){return `<style>
+             function renderBody(){
+               const b=$("fiBody");if(!b)return;
+               if(tab==="ask")b.innerHTML=`<div class="fi-panel"><h2>Ask about French</h2>${panel("Your question","Example: Why do we say « j'ai vingt ans » instead of « je suis vingt ans » ?")}<button id="fiAsk">Explain</button><div id="fiAnswer" class="fi-output"></div><div class="fi-muted">This first version uses curated grammar explanations and local language patterns, not unrestricted generative AI.</div></div><div class="fi-panel"><b>Try one of these</b><div class="fi-row">${["Explain ne … pas","When do I use tu and vous?","Explain passé composé","Why is maison feminine?"].map((x,i)=>`<button class="g" data-fiprompt="${i}">${x}</button>`).join("")}</div></div>`;
+          -    else if(tab==="dict")b.innerHTML=`<div class="fi-panel"><h2>French reference dictionary</h2><p class="fi-muted">Search built-in entries for common words and expressions. If an entry is missing, open trusted reference sources instead of inventing a definition.</p><input class="fi-input" id="fiWord" placeholder="Enter a French or English word…" autocomplete="off"><button id="fiLookup" style="width:100%">Look up word</button><div id="fiAnswer" class="fi-output"></div><div class="fi-result"><b>Reference sources</b><p><a href="https://www.dictionnaire-academie.fr/" target="_blank" rel="noopener noreferrer">Académie française dictionary</a> · <a href="https://www.cnrtl.fr/definition/" target="_blank" rel="noopener noreferrer">CNRTL / TLFi</a> · <a href="https://fr.wiktionary.org/" target="_blank" rel="noopener noreferrer">Wiktionnaire</a></p></div></div>`;
+          +    else if(tab==="dict")b.innerHTML=`<div class="fi-panel"><h2>French reference dictionary</h2><p class="fi-muted">Search built-in entries for common words and expressions. If an entry is missing, open trusted reference sources instead of inventing a definition.</p><input class="fi-input" id="fiWord" placeholder="Enter a French or English word…" autocomplete="off"><button id="fiLookup" style="width:100%">Look up word</button><div id="fiAnswer" class="fi-output"></div><div class="fi-result fa-src"><b>Reference sources</b><p><a href="https://www.dictionnaire-academie.fr/" target="_blank" rel="noopener noreferrer">Académie française dictionary</a> · <a href="https://www.cnrtl.fr/definition/" target="_blank" rel="noopener noreferrer">CNRTL / TLFi</a> · <a href="https://fr.wiktionary.org/" target="_blank" rel="noopener noreferrer">Wiktionnaire</a></p></div></div>`;
+               else if(tab==="verbs")b.innerHTML=`<div class="fi-panel"><h2>Verb conjugator · present tense</h2><input class="fi-input" id="fiVerb" value="être" placeholder="Infinitive, e.g. parler"><label class="fi-label" for="fiTense">Tense</label><select class="fi-input" id="fiTense" aria-label="Conjugation tense"><option value="present" selected>Present</option><option value="imparfait">Imparfait</option><option value="futur">Futur</option><option value="conditionnel">Conditionnel</option><option value="passé composé">Passé composé</option></select><button id="fiConjugate">Conjugate</button><div id="fiAnswer"></div></div>`;
+               else if(tab==="correct")b.innerHTML=`<div class="fi-panel"><h2>French writing checker</h2>${panel("Paste your French text","Write or paste a sentence…")}<button id="fiCheck">Check writing</button><div id="fiAnswer" class="fi-output"></div><div class="fi-note">This checks a small set of common patterns. It is not a full grammar checker and may miss errors or flag text that is valid in context.</div></div>`;
+               else b.innerHTML=`<div class="fi-panel"><h2>French grammar guide</h2><input class="fi-input" id="fiRuleSearch" placeholder="Filter rules…"><div id="fiRules">${ruleHtml(rules)}</div></div>`;
+          diff --git a/features/ui-shell.mjs b/features/ui-shell.mjs
+          index 21bb68d..e46e0a9 100644
+          --- a/features/ui-shell.mjs
+          +++ b/features/ui-shell.mjs
+          @@ -91,6 +91,22 @@ button.g{background:var(--glass);border-color:var(--glass-bd);border-radius:14px
+           .cert h1{font-size:28px;margin:10px 0}
+           .asg{background:var(--glass);border:1px solid var(--glass-bd);border-radius:16px}
+           #app{padding-bottom:120px}
+          +#app .fi-practice{background:var(--glass);border:1px solid var(--glass-bd);border-radius:22px;padding:6px 14px 14px;margin:14px 0;box-shadow:0 12px 34px rgba(0,0,0,.22)}
+          +#app .fi-practice>summary{list-style:none;font-size:15px}#app .fi-practice>summary::-webkit-details-marker{display:none}
+          +#app .fi-practice>summary::after{content:"▾";margin-left:auto;color:var(--mu)}#app .fi-practice:not([open])>summary::after{content:"▸"}
+          +#app .fi-wotd{background:linear-gradient(135deg,#1e3a8a,#3730a3 60%,#6d28d9);color:#fff;border-radius:18px;padding:16px;margin:6px 0 12px}
+          +#app .fi-wotd h3{font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.8;margin:0 0 6px}
+          +#app .fi-wotd b{font-family:Georgia,serif;font-size:1.6em!important}#app .fi-wotd .fi-muted{color:rgba(255,255,255,.8)}
+          +#app .fi-practice button[style]{border:1px solid var(--glass-bd)!important;background:var(--glass)!important;color:var(--tx)!important;border-radius:14px!important;box-shadow:none!important;min-height:46px!important}
+          +#app .fi-wotd button[style]{background:rgba(255,255,255,.16)!important;color:#fff!important;border-color:rgba(255,255,255,.35)!important}
+          +#app .fi-practice-quiz [data-fi-option]{display:block;width:100%!important;margin:8px 0!important;font-size:16px!important}
+          +#app .fi-practice-quiz [data-fi-mode]{display:block;width:100%!important;margin:8px 0!important}
+          +#app .fi-practice-quiz #fiPracticeNext{background:linear-gradient(180deg,#5b8dff,#2457e6)!important;color:#fff!important;border:0!important;width:100%!important}
+          +#app .fi-practice-quiz p[lang=fr]:nth-of-type(3){font-size:19px;line-height:1.5;background:var(--glass);border:1px solid var(--glass-bd);border-radius:16px;padding:14px}
+          +#app .fi-practice .fi-result:not(.fi-wotd){background:transparent;border:0;padding:0;margin:0}
+          +#app .fi-practice .fi-result:not(.fi-wotd) h3{margin:4px 0 8px}
+          +#app #fiAnswer h3{font-family:Georgia,serif;font-size:26px;margin:4px 0 8px}#app #fiAnswer ol{padding-left:22px}#app #fiAnswer ol li{margin:0 0 10px;line-height:1.55}#app #fiAnswer .fi-muted{font-size:13px}
+          +
+           #stg{border-radius:20px!important;border:1px solid var(--glass-bd);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+           .fa-msg{border-radius:20px;max-width:92%}
+           .fa-msg-user{margin-left:auto!important;background:linear-gradient(135deg,rgba(75,131,255,.45),rgba(36,87,230,.3));border-color:rgba(120,160,255,.45)}
+          diff --git a/scripts/check-dictionary-practice.browser.mjs b/scripts/check-dictionary-practice.browser.mjs
+          index 5ed6672..a79b771 100644
+          --- a/scripts/check-dictionary-practice.browser.mjs
+          +++ b/scripts/check-dictionary-practice.browser.mjs
+          @@ -25,7 +25,7 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360,
+             const strip = t => t.replace(/^«\s*/, "").replace(/\s*»$/, "").trim();
+             // placement and collapsed state
+             const order = await page.evaluate(() => { const d = document.querySelector(".fi-practice"), a = document.querySelector("#fiAnswer"); return { before: !!(d.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING), open: d.open, count: document.querySelectorAll(".fi-practice").length }; });
+          -  check(order.before && !order.open && order.count === 1, vp.n + " practice sits above the answer, collapsed, once");
+          +  check(order.before && order.open && order.count === 1, vp.n + " practice sits above the answer, open, once");
+             const sbox = await page.locator(".fi-practice summary").boundingBox();
+             check(sbox && sbox.height >= 44, vp.n + " the summary is at least 44px high");
+             await openPractice(page);
+          diff --git a/sw.js b/sw.js
+          index 0df9e2e..e9a5fc4 100644
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,4 +1,4 @@
+          -const V="fa-v60",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+          +const V="fa-v61",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+           self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
+           self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&k!==AUD).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+           async function ranged(req,res){const h=req.headers.get("range");if(!h)return res;const b=await res.arrayBuffer(),m=/bytes=(\d+)-(\d*)/.exec(h);if(!m)return res;const s=+m[1],e=m[2]?Math.min(+m[2],b.byteLength-1):b.byteLength-1;
+          UI1_PATCH_EOF
+          git apply --check /tmp/ui1.patch
+          git apply --index /tmp/ui1.patch
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | wc -l)" -eq 6
+          cp features/ui-shell.mjs /tmp/x.mjs; node --check /tmp/x.mjs
+          cp features/ai-tools.mjs /tmp/x.mjs; node --check /tmp/x.mjs; node --check features/ai-classroom.js
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-tutor-live.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node scripts/check-french-intelligence-core.mjs
+          node scripts/check-golden-v4.mjs
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Generate isolated test runtime configuration
+        env:
+          FA_SUPABASE_URL: https://ci-placeholder.supabase.co
+          FA_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+        run: node scripts/build-runtime-config.mjs
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173 BASE_URL=http://127.0.0.1:4173
+          for s in check-ai-tools.browser check-ui-shell.browser check-tutor-live-engine.browser check-tutor-live.browser check-live-voice-browser check-app-hub.browser check-tutor-retry-browser check-dictionary-stage-a.browser check-french-intelligence.browser check-french-intelligence.ui-parity check-tutor-renderer check-dictionary-practice.browser check-dictionary-phrases.browser check-dictionary-pronunciation.browser check-dictionary-e1.browser check-dictionary-builtin-french.browser; do
+            echo "== $s"; node scripts/$s.mjs
+          done
+
+      - name: Commit and push to the same preview branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'App: formatted lesson text, working extra examples, Practice and word of the day open in the dictionary (generated)'
+          git push origin HEAD:refs/heads/feat/academie-gemini-live
