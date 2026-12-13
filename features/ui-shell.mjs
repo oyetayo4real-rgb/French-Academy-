@@ -91,6 +91,22 @@ button.g{background:var(--glass);border-color:var(--glass-bd);border-radius:14px
 .cert h1{font-size:28px;margin:10px 0}
 .asg{background:var(--glass);border:1px solid var(--glass-bd);border-radius:16px}
 #app{padding-bottom:120px}
+#app .fi-practice{background:var(--glass);border:1px solid var(--glass-bd);border-radius:22px;padding:6px 14px 14px;margin:14px 0;box-shadow:0 12px 34px rgba(0,0,0,.22)}
+#app .fi-practice>summary{list-style:none;font-size:15px}#app .fi-practice>summary::-webkit-details-marker{display:none}
+#app .fi-practice>summary::after{content:"▾";margin-left:auto;color:var(--mu)}#app .fi-practice:not([open])>summary::after{content:"▸"}
+#app .fi-wotd{background:linear-gradient(135deg,#1e3a8a,#3730a3 60%,#6d28d9);color:#fff;border-radius:18px;padding:16px;margin:6px 0 12px}
+#app .fi-wotd h3{font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.8;margin:0 0 6px}
+#app .fi-wotd b{font-family:Georgia,serif;font-size:1.6em!important}#app .fi-wotd .fi-muted{color:rgba(255,255,255,.8)}
+#app .fi-practice button[style]{border:1px solid var(--glass-bd)!important;background:var(--glass)!important;color:var(--tx)!important;border-radius:14px!important;box-shadow:none!important;min-height:46px!important}
+#app .fi-wotd button[style]{background:rgba(255,255,255,.16)!important;color:#fff!important;border-color:rgba(255,255,255,.35)!important}
+#app .fi-practice-quiz [data-fi-option]{display:block;width:100%!important;margin:8px 0!important;font-size:16px!important}
+#app .fi-practice-quiz [data-fi-mode]{display:block;width:100%!important;margin:8px 0!important}
+#app .fi-practice-quiz #fiPracticeNext{background:linear-gradient(180deg,#5b8dff,#2457e6)!important;color:#fff!important;border:0!important;width:100%!important}
+#app .fi-practice-quiz p[lang=fr]:nth-of-type(3){font-size:19px;line-height:1.5;background:var(--glass);border:1px solid var(--glass-bd);border-radius:16px;padding:14px}
+#app .fi-practice .fi-result:not(.fi-wotd){background:transparent;border:0;padding:0;margin:0}
+#app .fi-practice .fi-result:not(.fi-wotd) h3{margin:4px 0 8px}
+#app #fiAnswer h3{font-family:Georgia,serif;font-size:26px;margin:4px 0 8px}#app #fiAnswer ol{padding-left:22px}#app #fiAnswer ol li{margin:0 0 10px;line-height:1.55}#app #fiAnswer .fi-muted{font-size:13px}
+
 #stg{border-radius:20px!important;border:1px solid var(--glass-bd);box-shadow:0 10px 30px rgba(0,0,0,.25)}
 .fa-msg{border-radius:20px;max-width:92%}
 .fa-msg-user{margin-left:auto!important;background:linear-gradient(135deg,rgba(75,131,255,.45),rgba(36,87,230,.3));border-color:rgba(120,160,255,.45)}

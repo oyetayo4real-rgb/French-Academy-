@@ -705,14 +705,13 @@
     try {
       let response;
       if (examplesOnly) {
-        response = await faTutorRequest({ mode: "examples", level: L[cur].id, key: key(cur, cj), title: lesson.t,
-          focus: String(lesson.grammar || "").replace(/<[^>]*>/g, " ").slice(0, 700),
-          phrases: (lesson.scenes || []).slice(0, 8).map((s) => s[1]).join("; ").slice(0, 600) });
-        const data = response && response.data;
-        if (!data || !Array.isArray(data.examples)) throw new Error("The tutor returned examples in an unexpected format.");
-        box.innerHTML = '<div class="card"><h2>📝 Extra examples · ' + faSafe(L[cur].id) + "</h2>" +
-          data.examples.map((x, i) => '<div style="margin:12px 0"><b>' + (i + 1) + '.</b><div class="fr">' + faSafe(x.fr || "") + '</div><div class="en">' + faSafe(x.en || "") + "</div></div>").join("") +
-          (data.tip ? '<p class="mu"><b>Study tip:</b> ' + faSafe(data.tip) + "</p>" : "") + "</div>";
+        const exPrompt = "Write 8 new French example sentences for a CEFR " + L[cur].id + " student on this lesson: " + lesson.t +
+          ". Grammar focus: " + String(lesson.grammar || "").replace(/<[^>]*>/g, " ").slice(0, 500) +
+          ". Phrases already taught: " + (lesson.scenes || []).slice(0, 8).map((s) => s[1]).join("; ").slice(0, 400) +
+          ". Use a numbered list. For each item write the French sentence in bold, then its English meaning on the next line. Keep sentences short and useful. End with one short study tip.";
+        response = await faTutorRequest({ mode: "examples", level: L[cur].id, text: exPrompt });
+        if (!response || typeof response.text !== "string" || !response.text.trim()) throw new Error("The tutor returned examples in an unexpected format.");
+        box.innerHTML = '<div class="card"><h2>📝 Extra examples · ' + faSafe(L[cur].id) + '</h2><div class="fa-answer" style="line-height:1.7">' + faMarkdown(response.text) + "</div></div>";
       } else {
         const prompt = "Create a detailed but clear lesson expansion for a CEFR " + L[cur].id + " student. Topic: " + lesson.t +
           ". Current explanation: " + String(lesson.grammar || "").replace(/<[^>]*>/g, " ").slice(0, 700) +
@@ -720,7 +719,7 @@
           ". Teach step by step in English, add French examples with English translations, explain common mistakes, and finish with a short practice exercise and answer key. Make it substantially more detailed than a quick summary.";
         response = await faTutorRequest({ mode: "chat", level: L[cur].id, text: prompt });
         if (!response || typeof response.text !== "string") throw new Error("The tutor returned an unexpected lesson format.");
-        box.innerHTML = '<div class="card"><h2>📘 Expanded lesson · ' + faSafe(L[cur].id) + '</h2><div style="white-space:pre-wrap;line-height:1.7">' + faSafe(response.text) + "</div></div>";
+        box.innerHTML = '<div class="card"><h2>📘 Expanded lesson · ' + faSafe(L[cur].id) + '</h2><div class="fa-answer" style="line-height:1.7">' + faMarkdown(response.text) + "</div></div>";
       }
     } catch (error) { box.innerHTML = '<div class="card"><div class="err">' + faSafe((error && error.message) || "Could not generate extra teaching just now.") + "</div></div>"; }
     finally { if (button) { button.disabled = false; button.textContent = examplesOnly ? "📝 Generate 8 extra examples" : "📘 Expand this lesson with AI"; } }

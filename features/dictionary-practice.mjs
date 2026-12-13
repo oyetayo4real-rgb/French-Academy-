@@ -150,6 +150,7 @@ export async function mountPractice(panel, { fetchImpl = globalThis.fetch, rng =
   if (!panel || panel.querySelector(".fi-practice")) return null;
   const host = document.createElement("details");
   host.className = "fi-practice";
+  host.open = true;
   host.innerHTML = '<summary lang="fr" style="min-height:44px;display:flex;align-items:center;cursor:pointer"><b>Pratique</b>&nbsp;· mot du jour et quiz</summary><div class="fi-practice-body fi-muted" lang="fr">Chargement…</div>';
   const anchor = panel.querySelector("#fiLookup");
   if (anchor) anchor.after(host); else panel.append(host);

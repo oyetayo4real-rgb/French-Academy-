@@ -25,7 +25,7 @@ for (const vp of [{ n: "desktop", w: 1365, h: 900 }, { n: "mobile-360", w: 360, 
   const strip = t => t.replace(/^«\s*/, "").replace(/\s*»$/, "").trim();
   // placement and collapsed state
   const order = await page.evaluate(() => { const d = document.querySelector(".fi-practice"), a = document.querySelector("#fiAnswer"); return { before: !!(d.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING), open: d.open, count: document.querySelectorAll(".fi-practice").length }; });
-  check(order.before && !order.open && order.count === 1, vp.n + " practice sits above the answer, collapsed, once");
+  check(order.before && order.open && order.count === 1, vp.n + " practice sits above the answer, open, once");
   const sbox = await page.locator(".fi-practice summary").boundingBox();
   check(sbox && sbox.height >= 44, vp.n + " the summary is at least 44px high");
   await openPractice(page);
