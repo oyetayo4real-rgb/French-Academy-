@@ -73,6 +73,18 @@ const GENDER_FR = { m: "masculin", f: "f\u00e9minin", mf: "masculin et f\u00e9mi
 const FORM_FR = { plural: "pluriel", feminine: "f\u00e9minin" };
 const posFr = group => (POS_FR[group.pos] || group.pos || "") + (group.pos === "noun" && group.gender ? " " + GENDER_FR[group.gender] : "");
 
+// Keeps only clean related words: no abbreviations, capitalised labels, long phrases or repeats; at most six.
+const cleanWords = (items, self = "") => {
+  const seen = new Set();
+  return (Array.isArray(items) ? items : []).filter(x => {
+    if (typeof x !== "string") return false;
+    const t = x.trim(), key = t.toLowerCase();
+    if (!t || key === String(self).toLowerCase() || seen.has(key)) return false;
+    if (/[()\d,;]/.test(t) || /^\p{Lu}/u.test(t) || t.split(/\s+/).length > 2) return false;
+    seen.add(key); return true;
+  }).slice(0, 6);
+};
+
 function senseFrHtml(sense) {
   const labels = [...(sense.reg || []), ...(sense.gram || []), ...(sense.ctx || [])].filter(Boolean);
   const tag = labels.length ? '<span class="fi-tag">(' + escapeHtml(labels.join(", ")) + ")</span> " : "";
@@ -90,7 +102,7 @@ export function renderFrenchHtml(word, entry, { showSensitive = false } = {}) {
     return '<section class="fi-pos-group"><h4>' + escapeHtml(posFr(group)) + "</h4>" +
       (senses.length ? "<ol>" + senses.map(senseFrHtml).join("") + "</ol>" : '<p class="fi-muted">Seuls des sens vulgaires ou injurieux existent pour cette cat\u00e9gorie.</p>') +
       (forms ? '<p class="fi-muted">' + forms + "</p>" : "") +
-      list("Synonymes", group.syn) + list("Antonymes", group.ant) +
+      list("Synonymes", cleanWords(group.syn, word)) + list("Antonymes", cleanWords(group.ant, word)) +
       (group.etymology ? '<p class="fi-muted">\u00c9tymologie : ' + escapeHtml(group.etymology) + "</p>" : "") + "</section>";
   }).join("");
   const toggle = hidden ? '<p><label><input type="checkbox" data-firich-sensitive' + (showSensitive ? " checked" : "") + "> Afficher les sens vulgaires ou injurieux (signal\u00e9s)</label></p>" : "";

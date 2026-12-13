@@ -106,7 +106,7 @@ try {
     });
     assert(localState && localState.version === 1, "local tutor data was not saved");
     assert.equal(localState.memory.enabled, true, "learning-memory opt-in was not persisted locally");
-    assert.match(await page.locator(".fa-memory-panel").innerText(), /saved securely to your account in Supabase/i);
+    assert.match(await page.locator(".fa-memory-panel").innerText(), /Saves your topics to your account/i);
     assert.equal((await page.evaluate(() => window.__memoryCalls)).length, 1, "cloud memory opt-in was not sent to Tutor V2");
   });
 
