@@ -165,10 +165,10 @@ try {
     assert(savedChat && savedChat.messages.length === 2, "user and assistant messages were not saved locally");
     assert.match(savedChat.title, /Explique le subjonctif/i);
     await page.locator("#faNewConversation").click();
-    // The new chat has no message records; the UI intentionally renders one
-    // instructional empty-state card inside the messages container.
-    assert.equal(await page.locator("#faTutorMessages .card").count(), 1, "new conversation should show only its empty-state card");
-    assert.match(await page.locator("#faTutorMessages .card").innerText(), /Ask a question/i, "new conversation contains prior chat content");
+    // The new chat has no message records; the UI shows the empty state (logo, headline, level chips).
+    assert.equal(await page.locator("#faTutorMessages .fa-msg").count(), 0, "new conversation should show no earlier messages");
+    assert.match(await page.locator("#faTutorMessages").innerText(), /What should we focus on/i, "new conversation shows the empty state");
+    assert.equal(await page.locator("#faTutorMessages .fa-lvchip").count(), 7, "level chips Any, A1-C2 are shown");
     await page.locator("#faConversationSelect").selectOption(savedChat.id);
     assert.equal(await page.locator("#faTutorMessages .card").count(), 2, "saved conversation did not reopen with its messages");
     await page.locator('[data-fa-speak="1"]').click();

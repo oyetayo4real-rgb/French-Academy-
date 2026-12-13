@@ -91,6 +91,33 @@ button.g{background:var(--glass);border-color:var(--glass-bd);border-radius:14px
 .cert h1{font-size:28px;margin:10px 0}
 .asg{background:var(--glass);border:1px solid var(--glass-bd);border-radius:16px}
 #app{padding-bottom:120px}
+body:has(.fa-tutor) #faBar{display:none!important}
+#app .fa-tutor{position:fixed;inset:0;z-index:8500;display:flex;flex-direction:column;background:linear-gradient(180deg,#000 0%,#000 42%,#06102e 74%,#14297a 100%);color:#e8eaed;--tx:#e8eaed;--mu:#9aa0a6;--bad:#f28b82;overflow:hidden}
+#app .fa-tutor .fa-ib{width:44px;height:44px;min-height:44px!important;padding:0!important;border-radius:22px!important;background:transparent!important;border:0!important;box-shadow:none!important;color:#e8eaed!important;display:flex;align-items:center;justify-content:center;flex:none}
+#app .fa-tutor .fa-ib.on{color:#8ab4ff!important;background:rgba(138,180,255,.18)!important}
+.fa-th{display:flex;align-items:center;gap:6px;padding:10px 12px 4px;flex:none}
+.fa-tt{flex:1;text-align:center;font-size:20px;font-weight:500;letter-spacing:.01em}
+.fa-lvb{font-size:12px;font-weight:600;background:rgba(138,180,255,.2);color:#aecbff;border-radius:999px;padding:2px 9px;vertical-align:middle;margin-left:4px}
+.fa-empty{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:0 24px;text-align:center}
+.fa-logo{border-radius:22px;box-shadow:0 0 40px rgba(60,110,255,.45)}
+.fa-empty h2{margin:0;font-size:34px;line-height:1.2;font-weight:400;max-width:300px;color:#e8eaed;font-family:system-ui,sans-serif}
+.fa-lv{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:340px}
+#app .fa-tutor .fa-lvchip{min-height:40px!important;min-width:52px;padding:0 16px!important;border-radius:999px!important;background:#1e1f22!important;color:#e8eaed!important;border:1px solid #2e3035!important;box-shadow:none!important;font-size:15px}
+#app .fa-tutor .fa-lvchip.on{background:#26398f!important;border-color:#4a68e0!important;color:#fff!important}
+.fa-msgs{flex:1;min-height:0;overflow-y:auto;padding:6px 16px 12px}
+#app .fa-tutor .card{background:#1a1b1e;border:0;box-shadow:none;color:#e8eaed;backdrop-filter:none;-webkit-backdrop-filter:none}
+#app .fa-tutor .fa-msg-user{background:linear-gradient(135deg,#2d4bc4,#1f3597);margin-left:auto}
+.fa-note{margin:0 16px 8px;padding:10px 14px;border-radius:16px;background:#1a1b1e;font-size:14px}
+#app .fa-tutor .fa-retry{margin:0 16px 8px;border-radius:999px!important;background:#1e1f22!important;color:#8ab4ff!important}
+.fa-comp{display:flex;align-items:flex-end;gap:4px;margin:6px 12px calc(14px + env(safe-area-inset-bottom,0px));padding:8px;border-radius:32px;background:#1c1c1e;flex:none}
+#app .fa-tutor .fa-comp textarea{flex:1;min-width:0;align-self:center;background:transparent!important;border:0!important;box-shadow:none!important;color:#e8eaed;font-size:17px;resize:none;max-height:120px;padding:10px 6px;outline:0;min-height:44px;border-radius:0}
+#app .fa-tutor .fa-send{width:48px;height:48px;min-height:48px!important;padding:0!important;border-radius:24px!important;flex:none;background:#26398f!important;border:0!important;color:#fff!important;display:flex;align-items:center;justify-content:center;box-shadow:none!important}
+#app .fa-tutor .fa-send:disabled{opacity:.5}
+.fa-tsheet{display:none;position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:5}
+.fa-tsheet.open{display:block}
+.fa-tsh-in{position:absolute;top:0;bottom:0;right:0;width:min(430px,100%);overflow-y:auto;background:#0d0f1c;padding:10px 14px 40px;display:flex;flex-direction:column;gap:12px;box-shadow:-12px 0 40px rgba(0,0,0,.6)}
+.fa-tsh-top{display:flex;align-items:center;justify-content:space-between;font-size:18px}
+
 #app .fi-practice{background:var(--glass);border:1px solid var(--glass-bd);border-radius:22px;padding:6px 14px 14px;margin:14px 0;box-shadow:0 12px 34px rgba(0,0,0,.22)}
 #app .fi-practice>summary{list-style:none;font-size:15px}#app .fi-practice>summary::-webkit-details-marker{display:none}
 #app .fi-practice>summary::after{content:"▾";margin-left:auto;color:var(--mu)}#app .fi-practice:not([open])>summary::after{content:"▸"}

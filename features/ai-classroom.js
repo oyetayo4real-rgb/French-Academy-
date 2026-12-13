@@ -410,7 +410,7 @@
     const recognition = new Recognition(); recognition.lang = faVoiceLanguage();
     recognition.interimResults = true; recognition.continuous = false;
     FA_VOICE.recognition = recognition; FA_VOICE.listening = true;
-    const button = faEl("faTutorMic"); if (button) button.textContent = "Stop listening";
+    const button = faEl("faTutorMic"); if (button) { button.classList.add("on"); button.setAttribute("aria-label", "Stop listening"); }
     faVoiceStatus("Listening in " + (FA_VOICE.language === "fr-FR" ? "French" : "English") + "…");
     recognition.onresult = (event) => {
       let finalText = "", interimText = "";
@@ -422,18 +422,18 @@
       faVoiceStatus(finalText ? "Voice captured. Review the text, then press Ask Académie." : (interimText || "Listening…"));
     };
     recognition.onerror = (event) => {
-      FA_VOICE.listening = false; if (button) button.textContent = "Speak";
+      FA_VOICE.listening = false; if (button) { button.classList.remove("on"); button.setAttribute("aria-label", "Speak"); }
       faVoiceStatus(event.error === "not-allowed" ? "Microphone permission was denied. Allow microphone access in browser settings." : "Voice input stopped: " + event.error + ".");
     };
     recognition.onend = () => {
       FA_VOICE.listening = false; FA_VOICE.recognition = null;
-      const currentButton = faEl("faTutorMic"); if (currentButton) currentButton.textContent = "Speak";
+      const currentButton = faEl("faTutorMic"); if (currentButton) { currentButton.classList.remove("on"); currentButton.setAttribute("aria-label", "Speak"); }
       const status = faEl("faVoiceStatus");
       if (status && status.textContent === "Listening…") faVoiceStatus("No speech detected. Try again or type your message.");
     };
     try { recognition.start(); } catch (_) {
       FA_VOICE.listening = false; FA_VOICE.recognition = null;
-      if (button) button.textContent = "Speak";
+      if (button) { button.classList.remove("on"); button.setAttribute("aria-label", "Speak"); }
       faVoiceStatus("Could not start the microphone. Check browser permissions and try again.");
     }
   }
@@ -453,14 +453,36 @@
     const messageHtml = FA_AI.messages.map((m, index) => '<div class="card fa-msg ' + (m.role === "user" ? "fa-msg-user" : "fa-msg-ai") + '" style="margin:8px 0"><b>' + (m.role === "user" ? "You" : "Académie") + '</b><div class="fa-answer" style="margin-top:8px;line-height:1.75">' + (m.role === "assistant" ? faMarkdown(m.content) : '<div style="white-space:pre-wrap">' + faSafe(m.content) + "</div>") + "</div>" + (m.role === "assistant" ? '<button class="g" type="button" data-fa-speak="' + index + '">🔊 Listen</button><p class="fa-tutor-answer-note" role="note">AI answers can contain mistakes. Check important points in a dictionary or grammar reference.</p>' : "") + "</div>").join("");
     const conversationOptions=FA_AI.conversations.slice().sort((a,b)=>b.updatedAt-a.updatedAt).map(item=>'<option value="'+faSafe(item.id)+'"'+(item.id===FA_AI.activeConversationId?" selected":"")+'>'+faSafe(item.title||"New conversation")+'</option>').join("");
     // The live voice screen is Académie's room (features/tutor-live.mjs). This card only opens it.
-    $.innerHTML = (typeof topbar === "function" ? topbar() : "") + '<button class="g" id="faHome">← Home</button><h1>🤖 Académie French Intelligence</h1><p class="mu">Ask Académie anything about French.</p>' +
-      '<div class="card fa-conversation-manager"><b>Your conversations</b><select class="inp" id="faConversationSelect" aria-label="Choose a saved conversation">'+conversationOptions+'</select><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="g" id="faNewConversation" type="button">＋ New chat</button><button class="g" id="faRenameConversation" type="button">Rename</button><button class="g" id="faDeleteConversation" type="button">Delete chat</button><button class="g" id="faClearAllConversations" type="button">Clear all chats</button></div><p class="mu">Chats are saved on this device.</p></div>' +
-      '<div class="card"><label for="faTutorDepth"><b>Answer depth</b></label><select class="inp" id="faTutorDepth">' +
-      '<option value="quick"' + (FA_AI.depth === "quick" ? " selected" : "") + '>Quick answer</option><option value="deep"' + (FA_AI.depth === "deep" ? " selected" : "") + '>Deep answer</option></select>' +
-      '<label for="faTutorLevel"><b>Level</b></label><select class="inp" id="faTutorLevel"><option value="none"' + (FA_AI.level === "none" ? " selected" : "") + '>Any level</option>' + ["A1","A2","B1","B2","C1","C2"].map((l) => '<option value="' + l + '"' + (l === FA_AI.level ? " selected" : "") + '>' + l + '</option>').join("") + '</select><label for="faTutorMode"><b>Tool</b></label><select class="inp" id="faTutorMode">' + [["chat","Tutor answer"],["practice","Conversation practice"],["correct","Correct and analyse my French"],["translate","Translate French ↔ English"]].map((o) => '<option value="' + o[0] + '"' + (o[0] === FA_AI.mode ? " selected" : "") + '>' + o[1] + '</option>').join("") + "</select></div><div id=\"faTutorMessages\">" + (messageHtml || '<div class="card mu">Ask a question to begin.</div>') + "</div>" +
-      (FA_AI.pending ? '<div class="card mu">Preparing your answer…</div>' : "") + (FA_AI.error ? '<div class="err" role="alert">' + faSafe(FA_AI.error) + '</div>' : "") + (FA_AI.lastRequest ? '<button id="faTutorRetry" class="g" type="button"' + (FA_AI.pending ? ' disabled aria-disabled="true">Trying again...</button>' : ' aria-disabled="false">Try again</button>') : "") +
+    const ICON = {
+      back: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+      menu: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>',
+      plus: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+      mic: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>',
+      send: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>'
+    };
+    const levels = ["none","A1","A2","B1","B2","C1","C2"];
+    const chips = levels.map((l) => '<button type="button" class="fa-lvchip' + (l === FA_AI.level ? " on" : "") + '" data-fa-lv="' + l + '" aria-pressed="' + (l === FA_AI.level ? "true" : "false") + '">' + (l === "none" ? "Any" : l) + '</button>').join("");
+    const levelBadge = FA_AI.level && FA_AI.level !== "none" ? FA_AI.level : "";
+    const stage = messageHtml
+      ? '<div id="faTutorMessages" class="fa-msgs">' + messageHtml + '</div>'
+      : '<div id="faTutorMessages" class="fa-empty"><img class="fa-logo" src="/icon-192.png" width="84" height="84" alt="Académie Française"><h2>What should we focus on?</h2><div class="fa-lv" role="group" aria-label="Your level">' + chips + '</div></div>';
+    const sheet = '<div id="faTutorSheet" class="fa-tsheet' + (FA_AI.menuOpen ? " open" : "") + '" role="dialog" aria-label="Chat settings"><div class="fa-tsh-in">' +
+      '<div class="fa-tsh-top"><b>Settings</b><button type="button" id="faTutorMenuClose" class="fa-ib" aria-label="Close settings">✕</button></div>' +
+      '<div class="card fa-conversation-manager"><b>Your chats</b><select class="inp" id="faConversationSelect" aria-label="Choose a saved conversation">' + conversationOptions + '</select><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="g" id="faRenameConversation" type="button">Rename</button><button class="g" id="faDeleteConversation" type="button">Delete chat</button><button class="g" id="faClearAllConversations" type="button">Clear all</button></div></div>' +
+      '<div class="card"><label for="faTutorDepth"><b>Answer depth</b></label><select class="inp" id="faTutorDepth"><option value="quick"' + (FA_AI.depth === "quick" ? " selected" : "") + '>Quick answer</option><option value="deep"' + (FA_AI.depth === "deep" ? " selected" : "") + '>Deep answer</option></select>' +
+      '<label for="faTutorLevel"><b>Level</b></label><select class="inp" id="faTutorLevel">' + levels.map((l) => '<option value="' + l + '"' + (l === FA_AI.level ? " selected" : "") + '>' + (l === "none" ? "Any level" : l) + '</option>').join("") + '</select>' +
+      '<label for="faTutorMode"><b>Tool</b></label><select class="inp" id="faTutorMode">' + [["chat","Tutor answer"],["practice","Conversation practice"],["correct","Correct and analyse my French"],["translate","Translate French ↔ English"]].map((o) => '<option value="' + o[0] + '"' + (o[0] === FA_AI.mode ? " selected" : "") + '>' + o[1] + '</option>').join("") + '</select></div>' +
       '<div class="card fa-memory-panel"><label style="display:flex;align-items:center;gap:10px;font-weight:700"><input id="faMemoryEnabled" type="checkbox"' + (FA_AI.memoryEnabled ? " checked" : "") + (FA_AI.memoryBusy || !FA_AI.memoryLoaded ? " disabled" : "") + '> Remember my learning progress</label><p class="mu">Saves your topics to your account (not your chats).</p><p class="mu" id="faMemoryStatus" role="status" aria-live="polite">' + faSafe(FA_AI.memoryStatus || (FA_AI.memoryEnabled ? "Learning memory is on." : "Learning memory is off.")) + '</p>' + (FA_AI.memoryProfile && FA_AI.memoryProfile.interaction_count > 0 ? '<p class="mu">Saved tutor sessions: <b>' + Number(FA_AI.memoryProfile.interaction_count) + '</b>' + (Object.keys(FA_AI.memoryProfile.topic_counts || {}).length ? ' · Topics: ' + faSafe(Object.entries(FA_AI.memoryProfile.topic_counts).sort((a,b) => Number(b[1])-Number(a[1])).slice(0,5).map(([topic,count]) => topic.replace(/_/g," ") + " (" + Number(count) + ")").join(", ")) : "") + '</p>' : '') + '<button class="g" id="faMemoryClear" type="button"' + (FA_AI.memoryBusy || !FA_AI.memoryLoaded ? " disabled" : "") + '>Clear saved memory</button></div>' +
-      '<div class="card fa-tutor-panel"><label for="faVoiceLanguage"><b>Voice language</b></label><select class="inp" id="faVoiceLanguage"><option value="fr-FR"' + (FA_VOICE.language === "fr-FR" ? " selected" : "") + '>French</option><option value="en-US"' + (FA_VOICE.language === "en-US" ? " selected" : "") + '>English</option></select><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="g" id="faTutorMic" type="button">Speak</button><button class="g" id="faTutorStopAudio" type="button">Stop audio</button></div><p class="mu" id="faVoiceStatus" role="status" aria-live="polite">Tap Speak to dictate your question.</p><textarea class="inp" id="faTutorInput" rows="5" placeholder="Ask anything about French…"></textarea><button id="faTutorSend" style="width:100%"' + (FA_AI.pending ? " disabled" : "") + ">" + (FA_AI.pending ? "Please wait…" : "Ask Académie") + '</button><p class="mu">Sign in to chat. Answers can contain mistakes.</p></div>';
+      '<div class="card fa-tutor-panel"><label for="faVoiceLanguage"><b>Voice language</b></label><select class="inp" id="faVoiceLanguage"><option value="fr-FR"' + (FA_VOICE.language === "fr-FR" ? " selected" : "") + '>French</option><option value="en-US"' + (FA_VOICE.language === "en-US" ? " selected" : "") + '>English</option></select><button class="g" id="faTutorStopAudio" type="button">Stop audio</button><p class="mu" id="faVoiceStatus" role="status" aria-live="polite">Tap the mic to dictate.</p></div>' +
+      '</div></div>';
+    // The live voice screen is Académie's room (features/tutor-live.mjs); this screen is the typed chat.
+    $.innerHTML = '<div class="fa-tutor">' +
+      '<div class="fa-th"><button type="button" id="faHome" class="fa-ib" aria-label="Home">' + ICON.back + '</button><div class="fa-tt">Académie' + (levelBadge ? ' <span class="fa-lvb">' + levelBadge + '</span>' : '') + '</div><button type="button" id="faTutorMenu" class="fa-ib" aria-label="Chat settings" aria-expanded="' + (FA_AI.menuOpen ? "true" : "false") + '">' + ICON.menu + '</button></div>' +
+      stage +
+      (FA_AI.pending ? '<div class="fa-note">Preparing your answer…</div>' : "") + (FA_AI.error ? '<div class="err fa-note" role="alert">' + faSafe(FA_AI.error) + '</div>' : "") +
+      (FA_AI.lastRequest ? '<button id="faTutorRetry" class="g fa-retry" type="button"' + (FA_AI.pending ? ' disabled aria-disabled="true">Trying again...</button>' : ' aria-disabled="false">Try again</button>') : "") +
+      '<div class="fa-comp"><button type="button" id="faNewConversation" class="fa-ib" aria-label="New chat">' + ICON.plus + '</button><textarea id="faTutorInput" rows="1" aria-label="Message Académie" placeholder="Ask Académie"></textarea><button type="button" id="faTutorMic" class="fa-ib" aria-label="Speak">' + ICON.mic + '</button><button type="button" id="faTutorSend" class="fa-send" aria-label="Ask Académie"' + (FA_AI.pending ? " disabled" : "") + '>' + ICON.send + '</button></div>' +
+      sheet + '</div>';
     if (typeof bindTop === "function") bindTop();
   }
   async function faSetTutorMemory(enabled) {
@@ -762,6 +784,9 @@
     const button = event.target instanceof Element ? event.target.closest("button") : null; if (!button) return;
     if (button.id === "htutor") { if (!(await faRestoreAuthUser())) { view = "auth"; render(); return; } FA_AI.error = ""; view = "tutor"; render(); }
     else if (button.id === "hdict") { if (!(await faRestoreAuthUser())) { view = "auth"; render(); return; } FA_DICT.error = ""; view = "dict"; render(); }
+    else if (button.id === "faTutorMenu") { const keep = faEl("faTutorInput") ? faEl("faTutorInput").value : ""; FA_AI.menuOpen = !FA_AI.menuOpen; render(true); const again = faEl("faTutorInput"); if (again) again.value = keep; }
+    else if (button.id === "faTutorMenuClose") { const keep = faEl("faTutorInput") ? faEl("faTutorInput").value : ""; FA_AI.menuOpen = false; render(true); const again = faEl("faTutorInput"); if (again) again.value = keep; }
+    else if (button.dataset && button.dataset.faLv != null) { FA_AI.level = button.dataset.faLv || "none"; const keep = faEl("faTutorInput") ? faEl("faTutorInput").value : ""; render(true); const again = faEl("faTutorInput"); if (again) again.value = keep; }
     else if (button.id === "faHome") { view = "home"; render(); }
     else if (button.id === "faCallBack") await faExitCall(false);
     else if (button.id === "faSignIn") { view = "auth"; render(); }
