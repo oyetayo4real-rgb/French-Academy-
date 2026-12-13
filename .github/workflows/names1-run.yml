@@ -1,0 +1,246 @@
+name: Names - Académie wording, no live card in the tutor room
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/names1-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restyle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/academie-gemini-live
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = "3ec34d40266b7e4fa95eb954030c8256762360f9" || echo "NOTE: the branch has moved on since this change was prepared"
+          cat > /tmp/ui1.patch <<'UI1_PATCH_EOF'
+          diff --git a/features/ai-classroom.js b/features/ai-classroom.js
+          index 9c3ae5b..3119253 100644
+          --- a/features/ai-classroom.js
+          +++ b/features/ai-classroom.js
+          @@ -302,7 +302,7 @@
+             function faNeedSignIn() { if (typeof AUTH !== "undefined" && AUTH && AUTH.user) return true; view = "auth"; render(); return false; }
+             const FA_AI_ERRORS = {
+               quota_exceeded: "You have used today's free AI questions (25 a day). They come back tomorrow, and everything else in the app still works.",
+          -    quota_unavailable: "Académie AI cannot check your daily allowance right now. Please try again in a moment.",
+          +    quota_unavailable: "Académie cannot check your daily allowance right now. Please try again in a moment.",
+               provider_rate_limit: "The AI is busy right now. Please try again in a few seconds.",
+               provider_timeout: "The AI took too long to answer. Please try again.",
+               provider_unavailable: "The AI is temporarily unavailable. Please try again shortly.",
+          @@ -450,12 +450,11 @@
+                 else{FA_AI.messages=[];FA_AI.activeConversationId=null;}
+               }
+               if(!FA_AI.activeConversationId)faStartTutorConversation();
+          -    const messageHtml = FA_AI.messages.map((m, index) => '<div class="card fa-msg ' + (m.role === "user" ? "fa-msg-user" : "fa-msg-ai") + '" style="margin:8px 0"><b>' + (m.role === "user" ? "You" : "Académie AI") + '</b><div class="fa-answer" style="margin-top:8px;line-height:1.75">' + (m.role === "assistant" ? faMarkdown(m.content) : '<div style="white-space:pre-wrap">' + faSafe(m.content) + "</div>") + "</div>" + (m.role === "assistant" ? '<button class="g" type="button" data-fa-speak="' + index + '">🔊 Listen</button><p class="fa-tutor-answer-note" role="note">AI answers can contain mistakes. Check important points in a dictionary or grammar reference.</p>' : "") + "</div>").join("");
+          +    const messageHtml = FA_AI.messages.map((m, index) => '<div class="card fa-msg ' + (m.role === "user" ? "fa-msg-user" : "fa-msg-ai") + '" style="margin:8px 0"><b>' + (m.role === "user" ? "You" : "Académie") + '</b><div class="fa-answer" style="margin-top:8px;line-height:1.75">' + (m.role === "assistant" ? faMarkdown(m.content) : '<div style="white-space:pre-wrap">' + faSafe(m.content) + "</div>") + "</div>" + (m.role === "assistant" ? '<button class="g" type="button" data-fa-speak="' + index + '">🔊 Listen</button><p class="fa-tutor-answer-note" role="note">AI answers can contain mistakes. Check important points in a dictionary or grammar reference.</p>' : "") + "</div>").join("");
+               const conversationOptions=FA_AI.conversations.slice().sort((a,b)=>b.updatedAt-a.updatedAt).map(item=>'<option value="'+faSafe(item.id)+'"'+(item.id===FA_AI.activeConversationId?" selected":"")+'>'+faSafe(item.title||"New conversation")+'</option>').join("");
+               // The live voice screen is Académie's room (features/tutor-live.mjs). This card only opens it.
+          -    const liveConversationPanel = '<section id="faLeoCard" class="card"><h2 style="margin:0 0 6px">🎙️ Talk with Académie</h2><p class="mu">Speak naturally in French or English. Académie, the robot tutor, listens, answers out loud, and you can interrupt at any time.</p><button id="faTutorLive" type="button" style="width:100%;min-height:48px">Start live conversation</button></section>';
+          -    $.innerHTML = (typeof topbar === "function" ? topbar() : "") + '<button class="g" id="faHome">← Home</button><h1>🤖 Académie French Intelligence</h1><p class="mu">A French-language tutor for grammar, syntax, semantics, literature, history, translation, writing and contemporary usage. CEFR level is optional guidance.</p>' + liveConversationPanel +
+          -      '<div class="card fa-conversation-manager"><b>Your conversations</b><select class="inp" id="faConversationSelect" aria-label="Choose a saved conversation">'+conversationOptions+'</select><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="g" id="faNewConversation" type="button">＋ New chat</button><button class="g" id="faRenameConversation" type="button">Rename</button><button class="g" id="faDeleteConversation" type="button">Delete chat</button><button class="g" id="faClearAllConversations" type="button">Clear all chats</button></div><p class="mu">Conversations are stored in this browser. Your messages are still sent to the AI tutor when you ask a question.</p></div>' +
+          +    $.innerHTML = (typeof topbar === "function" ? topbar() : "") + '<button class="g" id="faHome">← Home</button><h1>🤖 Académie French Intelligence</h1><p class="mu">A French-language tutor for grammar, syntax, semantics, literature, history, translation, writing and contemporary usage. CEFR level is optional guidance.</p>' +
+          +      '<div class="card fa-conversation-manager"><b>Your conversations</b><select class="inp" id="faConversationSelect" aria-label="Choose a saved conversation">'+conversationOptions+'</select><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="g" id="faNewConversation" type="button">＋ New chat</button><button class="g" id="faRenameConversation" type="button">Rename</button><button class="g" id="faDeleteConversation" type="button">Delete chat</button><button class="g" id="faClearAllConversations" type="button">Clear all chats</button></div><p class="mu">Conversations are stored in this browser. Your messages are still sent to Académie when you ask a question.</p></div>' +
+                 '<div class="card"><label for="faTutorDepth"><b>Answer depth</b></label><select class="inp" id="faTutorDepth">' +
+                 '<option value="quick"' + (FA_AI.depth === "quick" ? " selected" : "") + '>Quick answer</option><option value="deep"' + (FA_AI.depth === "deep" ? " selected" : "") + '>Deep answer</option></select>' +
+                 '<label for="faTutorLevel"><b>Optional explanation style</b></label><select class="inp" id="faTutorLevel"><option value="none"' + (FA_AI.level === "none" ? " selected" : "") + '>No level restriction</option>' + ["A1","A2","B1","B2","C1","C2"].map((l) => '<option value="' + l + '"' + (l === FA_AI.level ? " selected" : "") + '>' + l + ' · optional learner scaffolding</option>').join("") + '</select><label for="faTutorMode"><b>Tool</b></label><select class="inp" id="faTutorMode">' + [["chat","Tutor answer"],["practice","Conversation practice"],["correct","Correct and analyse my French"],["translate","Translate French ↔ English"]].map((o) => '<option value="' + o[0] + '"' + (o[0] === FA_AI.mode ? " selected" : "") + '>' + o[1] + '</option>').join("") + "</select></div><div id=\"faTutorMessages\">" + (messageHtml || '<div class="card mu">Ask a question. Choose Quick answer for a focused explanation or Deep answer for a fuller treatment.</div>') + "</div>" +
+          @@ -545,7 +544,7 @@
+                 if (!answer) {
+                   const code = response && response.error;
+                   if (code === "quota_exceeded") throw new Error("You have reached today's Tutor usage limit. Please try again tomorrow.");
+          -        if (code === "quota_unavailable") throw new Error("Académie AI cannot reach the account usage service right now. Your question was not answered. Please try again later; if this continues, the app administrator must check the Supabase Tutor quota function and service-role configuration.");
+          +        if (code === "quota_unavailable") throw new Error("Académie cannot reach the account usage service right now. Your question was not answered. Please try again later; if this continues, the app administrator must check the Supabase Tutor quota function and service-role configuration.");
+                   if (code === "provider_rate_limit") throw new Error("The AI provider is temporarily rate-limiting requests. Please try again shortly.");
+                   if (code === "provider_timeout") throw new Error("The Tutor took too long to respond. Please try again.");
+                   if (code === "provider_unavailable") throw new Error("The Tutor service is temporarily unavailable. Please try again.");
+          @@ -662,7 +661,7 @@
+               const hist = faTrHistory();
+               const histHtml = hist.length ? '<div class="card"><b>Recent</b><div style="display:grid;gap:6px;margin-top:8px">' + hist.map((h, i) => '<button class="g" type="button" data-fa-trhist="' + i + '" style="text-align:left;min-height:44px">' + faSafe(h.q.length > 70 ? h.q.slice(0, 70) + '…' : h.q) + '</button>').join('') + '</div><button class="g" type="button" id="faTrClear" style="margin-top:8px;min-height:44px">Clear recent</button></div>' : '';
+               const opt = (v, label) => '<option value="' + v + '"' + (dir === v ? ' selected' : '') + '>' + label + '</option>';
+          -    $.innerHTML = (typeof topbar === 'function' ? topbar() : '') + '<button class="g" id="faHome">← Home</button><h1>🌐 Translation</h1><p class="mu">Translate between French and English with AI. It also gives other ways to say it and short notes on tone and grammar.</p><div class="card"><label for="faTrDir"><b>Direction</b></label><select class="inp" id="faTrDir">' + opt('auto', 'Detect language automatically') + opt('fr-en', 'French → English') + opt('en-fr', 'English → French') + '</select><label for="faDictInput"><b>Text to translate</b></label><textarea class="inp" id="faDictInput" rows="4" maxlength="2000" placeholder="Type or paste French or English text…">' + faSafe(FA_DICT.query) + '</textarea><button id="faDictLookup" style="width:100%;min-height:48px"' + (FA_DICT.pending ? ' disabled' : '') + '>' + (FA_DICT.pending ? 'Translating…' : 'Translate') + '</button>' + (FA_DICT.error ? '<div class="err" role="alert">' + faSafe(FA_DICT.error) + '</div>' : '') + '</div>' + output + histHtml;
+          +    $.innerHTML = (typeof topbar === 'function' ? topbar() : '') + '<button class="g" id="faHome">← Home</button><h1>🌐 Translation</h1><p class="mu">Translate between French and English with Académie. It also gives other ways to say it and short notes on tone and grammar.</p><div class="card"><label for="faTrDir"><b>Direction</b></label><select class="inp" id="faTrDir">' + opt('auto', 'Detect language automatically') + opt('fr-en', 'French → English') + opt('en-fr', 'English → French') + '</select><label for="faDictInput"><b>Text to translate</b></label><textarea class="inp" id="faDictInput" rows="4" maxlength="2000" placeholder="Type or paste French or English text…">' + faSafe(FA_DICT.query) + '</textarea><button id="faDictLookup" style="width:100%;min-height:48px"' + (FA_DICT.pending ? ' disabled' : '') + '>' + (FA_DICT.pending ? 'Translating…' : 'Translate') + '</button>' + (FA_DICT.error ? '<div class="err" role="alert">' + faSafe(FA_DICT.error) + '</div>' : '') + '</div>' + output + histHtml;
+               if (typeof bindTop === 'function') bindTop();
+             }
+             async function faDictionaryLookup() {
+          @@ -722,7 +721,7 @@
+                   box.innerHTML = '<div class="card"><h2>📘 Expanded lesson · ' + faSafe(L[cur].id) + '</h2><div class="fa-answer" style="line-height:1.7">' + faMarkdown(response.text) + "</div></div>";
+                 }
+               } catch (error) { box.innerHTML = '<div class="card"><div class="err">' + faSafe((error && error.message) || "Could not generate extra teaching just now.") + "</div></div>"; }
+          -    finally { if (button) { button.disabled = false; button.textContent = examplesOnly ? "📝 Generate 8 extra examples" : "📘 Expand this lesson with AI"; } }
+          +    finally { if (button) { button.disabled = false; button.textContent = examplesOnly ? "📝 Generate 8 extra examples" : "📘 Expand this lesson with Académie"; } }
+             }
+ 
+             // Recover a saved Supabase session whose user object was not persisted.
+          diff --git a/features/ai-tools.mjs b/features/ai-tools.mjs
+          index 465ce80..18da51e 100644
+          --- a/features/ai-tools.mjs
+          +++ b/features/ai-tools.mjs
+          @@ -23,21 +23,21 @@ const EXAMPLES = ["Explain ne … pas", "When do I use tu and vous?", "Explain p
+           const TOOLS = {
+             fiAsk: {
+               h: "Ask about French", btn: "✨ Explain", empty: "Type your question first.",
+          -    hint: "Académie AI explains in English with French examples.",
+          +    hint: "Académie explains in English with French examples.",
+               form: () => '<label class="fi-label" for="fiInput">Your question</label><textarea class="fi-input" id="fiInput" rows="3" maxlength="1500" placeholder="Example: Why do we say « j\'ai vingt ans » instead of « je suis vingt ans » ?"></textarea>' +
+                 '<div class="fi-row" style="margin:8px 0">' + EXAMPLES.map((x, i) => '<button type="button" class="g" data-faai-ex="' + i + '" style="min-height:44px">' + esc(x) + '</button>').join("") + '</div>',
+               read: () => byId("fiInput")?.value.trim() || "", prompt: promptAsk
+             },
+             fiConjugate: {
+               h: "Verb conjugator", btn: "✨ Conjugate", empty: "Type a verb first.",
+          -    hint: "Any French verb, any tense. Académie AI shows the table, the auxiliary and example sentences.",
+          +    hint: "Any French verb, any tense. Académie shows the table, the auxiliary and example sentences.",
+               form: () => '<label class="fi-label" for="fiVerb">Verb (infinitive)</label><input class="fi-input" id="fiVerb" value="être" placeholder="Infinitive, e.g. parler" maxlength="40">' +
+                 '<label class="fi-label" for="fiTense">Tense</label><select class="fi-input" id="fiTense" aria-label="Conjugation tense">' + TENSES.map(t => '<option value="' + t[0] + '">' + t[1] + '</option>').join("") + '</select>',
+               read: () => byId("fiVerb")?.value.trim() || "", prompt: v => promptVerb(v, byId("fiTense")?.value || "présent")
+             },
+             fiCheck: {
+               h: "French writing checker", btn: "✨ Check my writing", empty: "Write or paste your French text first.",
+          -    hint: "Académie AI corrects the text, explains each mistake and suggests a more natural version.",
+          +    hint: "Académie corrects the text, explains each mistake and suggests a more natural version.",
+               form: () => '<label class="fi-label" for="fiInput">Paste your French text</label><textarea class="fi-input" id="fiInput" rows="5" maxlength="3000" placeholder="Write or paste a sentence…"></textarea>',
+               read: () => byId("fiInput")?.value.trim() || "", prompt: promptWriting
+             }
+          @@ -56,14 +56,14 @@ function mount() {
+             const run = async () => {
+               const out = byId("faAiOut"), go = byId("faAiGo"), input = tool.read();
+               if (!input) { out.textContent = tool.empty; return; }
+          -    if (!ready()) { out.textContent = "Please sign in to use the AI help."; return; }
+          +    if (!ready()) { out.textContent = "Please sign in to use Académie."; return; }
+               go.disabled = true; const label = go.textContent; go.textContent = "Thinking…"; out.textContent = "";
+               try {
+                 const r = await AI().request({ mode: "chat", level: "none", text: tool.prompt(input) });
+          -      if (!r || typeof r.text !== "string" || !r.text.trim()) throw new Error(r && r.message ? r.message : "The AI did not return an answer.");
+          +      if (!r || typeof r.text !== "string" || !r.text.trim()) throw new Error(r && r.message ? r.message : "Académie did not return an answer.");
+                 out.innerHTML = (AI().markdown ? AI().markdown(r.text) : esc(r.text)) + '<p class="fi-muted" role="note">AI answers can contain mistakes. Check important points in a dictionary or grammar reference.</p>';
+               } catch (e) {
+          -      out.textContent = (e && e.message ? e.message : "The AI could not answer just now. Please try again.");
+          +      out.textContent = (e && e.message ? e.message : "Académie could not answer just now. Please try again.");
+               } finally { go.disabled = false; go.textContent = label; }
+             };
+             byId("faAiGo").addEventListener("click", run);
+          diff --git a/features/app-hub.mjs b/features/app-hub.mjs
+          index e2c9e49..afe435b 100644
+          --- a/features/app-hub.mjs
+          +++ b/features/app-hub.mjs
+          @@ -21,7 +21,7 @@ const SECTIONS = [
+               { i: "🔤", n: "Conjugate", d: "Verb forms in several tenses.", act: { fi: "verbs" } },
+               { i: "✍️", n: "Writing check", d: "Catch common mistakes in your French.", act: { fi: "correct" } },
+               { i: "📘", n: "Grammar guide", d: "Searchable grammar rules.", act: { fi: "grammar" } },
+          -    { i: "🌐", n: "AI translation", d: "Translate French and English text with AI.", act: { click: "hdict" } }
+          +    { i: "🌐", n: "AI translation", d: "Translate French and English text with Académie.", act: { click: "hdict" } }
+             ] },
+             { t: "Classes et sessions en direct", items: [
+               { i: "👥", n: "My classes", d: "Join a class with its code. Each class has a video room 📹, an audio room 🎧 and recordings 🎞.", act: { scrollText: ["My classes", "Save your progress"] } },
+          @@ -129,7 +129,7 @@ function ensureCard() {
+             if (!anchor || !app.querySelector(".lv")) return; // only on the home screen
+             const card = document.createElement("div");
+             card.className = "card";
+          -  card.innerHTML = '<button type="button" id="hhub" style="width:100%;min-height:48px">🧭 All features</button><p class="mu" style="margin:8px 0 0">Levels, flashcards, speaking lab, AI tutor, dictionary, practice, classes and live sessions — all in one list.</p>';
+          +  card.innerHTML = '<button type="button" id="hhub" style="width:100%;min-height:48px">🧭 All features</button><p class="mu" style="margin:8px 0 0">Levels, flashcards, speaking lab, Académie tutor, dictionary, practice, classes and live sessions — all in one list.</p>';
+             anchor.before(card);
+           }
+           export function startHub() {
+          diff --git a/index.html b/index.html
+          index 3a4e93d..c4361fc 100644
+          --- a/index.html
+          +++ b/index.html
+          @@ -187,7 +187,7 @@ function lesson(){const l=L[cur],x=cl();
+               <div class="ctl"><button class="g" id="pv">⏮</button><button id="pp">▶ Play lesson</button><button class="g" id="nxs">⏭</button><button class="g" id="spd">${spl()}</button></div>
+               <div style="display:flex;gap:8px"><button class="g" id="te" style="flex:1">${showEn?"Hide":"Show"} translation</button><button class="g" id="sl" style="flex:1">🐢 Say slowly</button></div>
+               <div style="margin-top:8px"><button class="g" id="mic" style="width:100%">🎤 Check my pronunciation of this scene</button><div id="pres"></div></div>${lvVid()}<details style="margin-top:10px"><summary class="mu">Add your own recorded video</summary>`+(vid?`<video src="${vid}" controls playsinline></video>`:`<div class="vph"><input type="file" id="vf" accept="video/*"></div>`)+`</details></div>
+          -    <div class="card"><h2>💡 Grammar & pronunciation</h2><div>${x.grammar}</div><div style="display:grid;gap:8px;margin-top:12px"><button class="g" id="faExpandLesson">📘 Expand this lesson with AI</button><button class="g" id="faMoreExamples">📝 Generate 8 extra examples</button></div><div id="faLessonAI" style="margin-top:10px"></div></div>
+          +    <div class="card"><h2>💡 Grammar & pronunciation</h2><div>${x.grammar}</div><div style="display:grid;gap:8px;margin-top:12px"><button class="g" id="faExpandLesson">📘 Expand this lesson with Académie</button><button class="g" id="faMoreExamples">📝 Generate 8 extra examples</button></div><div id="faLessonAI" style="margin-top:10px"></div></div>
+               <div class="card"><h2>Full script</h2>${x.scenes.map((s,k)=>`<div class="fr">${esc(s[1])} <button class="g sp" data-k="${k}">🔊</button></div>${showEn?`<p class="en">${esc(s[2])}</p>`:""}`).join("")}</div>
+               <button id="gt" style="width:100%">Take the lesson test →</button>`;
+             }else h+=test();
+          diff --git a/scripts/check-tutor-live.mjs b/scripts/check-tutor-live.mjs
+          index 00af557..c77557f 100644
+          --- a/scripts/check-tutor-live.mjs
+          +++ b/scripts/check-tutor-live.mjs
+          @@ -16,7 +16,7 @@ check(Number(sw.match(/const V="fa-v(\d+)"/)[1]) >= 59, "sw.js version was bumpe
+           check(readFileSync("index.html", "utf8").includes('src="/features/tutor-live.mjs"'), "index.html loads the live room");
+           check(lv.includes("window.FALiveVoice") && lv.includes("fa-live-state"), "the voice engine exposes start, stop and state events");
+           check(/function mount\(\) \{[^}]*return;/.test(lv), "the engine no longer adds its own panel to the tutor page");
+          -check(!ai.includes('id="faLivePanel"') && ai.includes('id="faTutorLive"'), "the tutor page has one launcher card and no second live panel");
+          +check(!ai.includes('id="faLivePanel"') && !ai.includes('id="faTutorLive"'), "the tutor page has no live card (the live room has its own place)");
+           check(!ai.includes("FATutorLive"), "ai-classroom.js has no extra voice bridge");
+           check(room.includes("FALiveVoice") && room.includes("faLiveTranscript") && room.includes("faLiveStart"), "the room drives the engine through its own controls");
+           check(!/SpeechRecognition|speechSynthesis|FATutorLive|getUserMedia|WebSocket/.test(room), "the room has no voice logic of its own");
+          diff --git a/sw.js b/sw.js
+          index e9a5fc4..5198546 100644
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,4 +1,4 @@
+          -const V="fa-v61",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+          +const V="fa-v62",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+           self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
+           self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&k!==AUD).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+           async function ranged(req,res){const h=req.headers.get("range");if(!h)return res;const b=await res.arrayBuffer(),m=/bytes=(\d+)-(\d*)/.exec(h);if(!m)return res;const s=+m[1],e=m[2]?Math.min(+m[2],b.byteLength-1):b.byteLength-1;
+          UI1_PATCH_EOF
+          git apply --check /tmp/ui1.patch
+          git apply --index /tmp/ui1.patch
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | wc -l)" -eq 6
+          cp features/ui-shell.mjs /tmp/x.mjs; node --check /tmp/x.mjs
+          cp features/ai-tools.mjs /tmp/x.mjs; node --check /tmp/x.mjs; node --check features/ai-classroom.js
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-tutor-live.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node scripts/check-french-intelligence-core.mjs
+          node scripts/check-golden-v4.mjs
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Generate isolated test runtime configuration
+        env:
+          FA_SUPABASE_URL: https://ci-placeholder.supabase.co
+          FA_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+        run: node scripts/build-runtime-config.mjs
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173 BASE_URL=http://127.0.0.1:4173
+          for s in check-ai-tools.browser check-ui-shell.browser check-tutor-live-engine.browser check-tutor-live.browser check-live-voice-browser check-app-hub.browser check-tutor-retry-browser check-dictionary-stage-a.browser check-french-intelligence.browser check-french-intelligence.ui-parity check-tutor-renderer check-dictionary-practice.browser check-dictionary-phrases.browser check-dictionary-pronunciation.browser check-dictionary-e1.browser check-dictionary-builtin-french.browser; do
+            echo "== $s"; node scripts/$s.mjs
+          done
+
+      - name: Commit and push to the same preview branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'App: Académie wording instead of AI, live card removed from the tutor room (generated)'
+          git push origin HEAD:refs/heads/feat/academie-gemini-live
