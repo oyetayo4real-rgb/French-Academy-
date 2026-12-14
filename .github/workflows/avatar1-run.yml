@@ -1,0 +1,252 @@
+name: Profile photo and classroom upgrades
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/avatar1-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restyle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/academie-gemini-live
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = "edf555eeeced7804361acbc8471709d30d2b1eb0" || echo "NOTE: the branch has moved on since this change was prepared"
+          cat > /tmp/ui1.patch <<'UI1_PATCH_EOF'
+          diff --git a/features/ai-classroom.js b/features/ai-classroom.js
+          index 82c8e42..af4d1ed 100644
+          --- a/features/ai-classroom.js
+          +++ b/features/ai-classroom.js
+          @@ -369,8 +369,23 @@
+                 FA_DAILY_CALL.on("error", (event) => faSetStatus((event && event.errorMsg) || "The call reported an error."));
+                 await FA_DAILY_CALL.join({ url: ticket.url, token: ticket.token });
+                 faSetStatus("Connected"); faRefreshRoster();
+          +      faRecordAttendance(room, !!ticket.owner, name);
+               } catch (error) { const message = (error && error.message) || "Could not join this live class."; await faExitCall(true); alert(message); }
+             }
+          +  async function faRecordAttendance(room, owner, name) {
+          +    // Best effort: the lecturer's start opens a session row; each student's join is logged against the latest open one.
+          +    try {
+          +      if (owner) {
+          +        const since = new Date(Date.now() - 8 * 3600 * 1000).toISOString();
+          +        const open = await api("/rest/v1/live_sessions?class_id=eq." + room + "&starts_at=gte." + encodeURIComponent(since) + "&select=id&limit=1");
+          +        if (!open || !open.length) await api("/rest/v1/live_sessions", { m: "POST", h: { Prefer: "return=minimal" }, body: { class_id: room, title: "Live class " + new Date().toLocaleDateString(), starts_at: new Date().toISOString(), meet_url: location.origin + "/" } });
+          +      } else {
+          +        const since = new Date(Date.now() - 8 * 3600 * 1000).toISOString();
+          +        const rows = await api("/rest/v1/live_sessions?class_id=eq." + room + "&starts_at=gte." + encodeURIComponent(since) + "&order=starts_at.desc&select=id&limit=1");
+          +        if (rows && rows[0]) await api("/rest/v1/attendance?on_conflict=session_id,student_id", { m: "POST", h: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: { session_id: rows[0].id, student_id: AUTH.user.id } });
+          +      }
+          +    } catch (_) {}
+          +  }
+             async function faExitCall(fromDailyEvent) {
+               const call = FA_DAILY_CALL, meta = FA_DAILY_META; FA_DAILY_CALL = null; FA_DAILY_META = null;
+               if (call) { try { if (!fromDailyEvent && typeof call.leave === "function") await call.leave(); } catch (_) {} try { if (typeof call.destroy === "function") call.destroy(); } catch (_) {} }
+          @@ -381,7 +396,7 @@
+               const meta = FA_DAILY_META;
+               $.innerHTML = (typeof topbar === "function" ? topbar() : "") + '<button class="g" id="faCallBack">← Back</button><h1>📹 ' + faSafe(meta.name) + '</h1><div class="mu" id="faDailyStatus">' + faSafe(meta.status || "Preparing your classroom…") + '</div>' +
+                 '<div class="card" style="padding:8px"><div id="faDailyFrame" style="width:100%;min-height:420px;border-radius:12px;overflow:hidden;background:#080d18"></div></div>' +
+          -      (meta.owner ? '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h2>👥 Participants</h2><span class="pill" id="faParticipantCount">Loading…</span></div><details><summary>Open lecturer controls</summary><p class="mu">Mute an active microphone or remove a participant. Students must enable their own microphone; lecturers cannot remotely unmute them. This does not change class enrolment.</p><input class="inp" id="faRosterSearch" placeholder="Find a student by name"><div id="faDailyRoster"></div></details></div>' : "") +
+          +      (meta.owner ? '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h2>👥 Participants</h2><span class="pill" id="faParticipantCount">Loading…</span></div><div style="display:flex;gap:8px;margin:8px 0"><button class="g" id="faMuteAll" style="flex:1">🔇 Mute everyone</button><button class="g" id="faEndForAll" style="flex:1;color:var(--bad)">⏹ End class for all</button></div><details open><summary>Lecturer controls</summary><p class="mu">Mute an active microphone or remove a participant. Students must enable their own microphone; lecturers cannot remotely unmute them. This does not change class enrolment.</p><input class="inp" id="faRosterSearch" placeholder="Find a student by name"><div id="faDailyRoster"></div></details></div>' : "") +
+                 '<button id="faEndCall" style="width:100%;background:var(--bad)">Leave live class</button>';
+               if (typeof bindTop === "function") bindTop(); faRefreshRoster();
+             }
+          @@ -804,6 +819,14 @@
+               else if (button.id === "faExpandLesson") await faLessonRequest("expand");
+               else if (button.id === "faMoreExamples") await faLessonRequest("examples");
+               else if (button.id === "faEndCall") await faExitCall(false);
+          +    else if (button.id === "faMuteAll" && FA_DAILY_CALL && FA_DAILY_META && FA_DAILY_META.owner) {
+          +      try { faParticipants().forEach((p) => FA_DAILY_CALL.updateParticipant(p.session_id, { setAudio: false })); faSetStatus("Everyone was muted."); }
+          +      catch (error) { alert((error && error.message) || "Could not mute everyone."); }
+          +    } else if (button.id === "faEndForAll" && FA_DAILY_CALL && FA_DAILY_META && FA_DAILY_META.owner) {
+          +      if (!confirm("End the class for everyone? All students will be removed from the call.")) return;
+          +      try { faParticipants().forEach((p) => FA_DAILY_CALL.updateParticipant(p.session_id, { eject: true })); } catch (_) {}
+          +      await faExitCall(false);
+          +    }
+               else if (button.hasAttribute("data-fa-audio") && FA_DAILY_CALL && FA_DAILY_META && FA_DAILY_META.owner) {
+                 const session = button.getAttribute("data-fa-audio");
+                 // Remote unmute is intentionally prohibited; students control their own microphone.
+          diff --git a/features/avatar.mjs b/features/avatar.mjs
+          new file mode 100644
+          index 0000000..cf7f47e
+          --- /dev/null
+          +++ b/features/avatar.mjs
+          @@ -0,0 +1,75 @@
+          +// Profile picture: a 2D face icon (top right of Home) that becomes the user's photo.
+          +// Stored as a small JPEG data URL in the user's synced app state (S.avatar), so no database change is needed.
+          +const FACE = '<svg viewBox="0 0 48 48" width="100%" height="100%" aria-hidden="true"><defs><linearGradient id="faFg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7aa2ff"/><stop offset="1" stop-color="#5a3fd0"/></linearGradient></defs><circle cx="24" cy="24" r="24" fill="url(#faFg)"/><circle cx="24" cy="19" r="8" fill="#fff" opacity=".95"/><path d="M8 42c2-9 8-13 16-13s14 4 16 13a24 24 0 0 1-32 0z" fill="#fff" opacity=".95"/><circle cx="21" cy="18" r="1.3" fill="#3a3fa8"/><circle cx="27" cy="18" r="1.3" fill="#3a3fa8"/><path d="M21 22c1.8 1.6 4.2 1.6 6 0" stroke="#3a3fa8" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>';
+          +const st = () => { try { return typeof S !== "undefined" ? S : null; } catch (_) { return null; } };
+          +export function getAvatar() { const s = st(); return (s && s.avatar) || ""; }
+          +function persist(v) {
+          +  const s = st(); if (!s) return;
+          +  if (v) s.avatar = v; else delete s.avatar;
+          +  try { if (typeof save === "function") save(); } catch (_) {}
+          +  try { if (typeof syncSoon === "function") syncSoon(); } catch (_) {}
+          +}
+          +export function avatarHtml() { const a = getAvatar(); return a ? '<img alt="Your photo" src="' + a + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block">' : FACE; }
+          +export function resizeToJpeg(file, size = 256) {
+          +  return new Promise((resolve, reject) => {
+          +    if (!file || !/^image\//.test(file.type)) return reject(new Error("Please choose a picture."));
+          +    const url = URL.createObjectURL(file), img = new Image();
+          +    img.onload = () => {
+          +      try {
+          +        const side = Math.min(img.naturalWidth, img.naturalHeight), sx = (img.naturalWidth - side) / 2, sy = (img.naturalHeight - side) / 2;
+          +        const c = document.createElement("canvas"); c.width = c.height = size;
+          +        const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, size, size); g.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+          +        URL.revokeObjectURL(url); resolve(c.toDataURL("image/jpeg", 0.82));
+          +      } catch (e) { reject(e); }
+          +    };
+          +    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("That picture could not be read.")); };
+          +    img.src = url;
+          +  });
+          +}
+          +export async function setAvatarFromFile(file) { const v = await resizeToJpeg(file); persist(v); apply(); return v; }
+          +export function removeAvatar() { persist(""); apply(); }
+          +
+          +function closeSheet() { const n = document.getElementById("faAvSheet"); if (n) n.remove(); }
+          +function openSheet() {
+          +  closeSheet();
+          +  const box = document.createElement("div"); box.id = "faAvSheet";
+          +  box.innerHTML = '<div class="fa-av-back"></div><div class="fa-av-card" role="dialog" aria-label="Profile photo"><div class="fa-av-big">' + avatarHtml() + '</div><b>Your photo</b><div class="mu">Add a passport-style picture. It shows on your profile and syncs to your account.</div>' +
+          +    '<label class="fa-av-btn">📷 Take a photo<input type="file" accept="image/*" capture="user" id="faAvCam" hidden></label>' +
+          +    '<label class="fa-av-btn">🖼️ Choose a picture<input type="file" accept="image/*" id="faAvFile" hidden></label>' +
+          +    (getAvatar() ? '<button class="g" id="faAvRemove">Remove photo</button>' : "") +
+          +    '<button class="g" id="faAvAcct">Open my account</button><button class="g" id="faAvClose">Close</button><div class="err" id="faAvErr"></div></div>';
+          +  document.body.appendChild(box);
+          +  const pick = async (ev) => { const f = ev.target.files && ev.target.files[0]; if (!f) return; try { await setAvatarFromFile(f); openSheet(); } catch (e) { const m = document.getElementById("faAvErr"); if (m) m.textContent = e.message; } };
+          +  box.querySelector("#faAvCam").onchange = pick; box.querySelector("#faAvFile").onchange = pick;
+          +  const rm = box.querySelector("#faAvRemove"); if (rm) rm.onclick = () => { removeAvatar(); openSheet(); };
+          +  box.querySelector("#faAvClose").onclick = closeSheet; box.querySelector(".fa-av-back").onclick = closeSheet;
+          +  box.querySelector("#faAvAcct").onclick = () => { closeSheet(); const b = document.getElementById("tacc"); if (b) b.click(); };
+          +}
+          +export function openAvatarSheet() { openSheet(); }
+          +
+          +const CSS = '#faAvSheet{position:fixed;inset:0;z-index:100000;display:flex;align-items:flex-end;justify-content:center}.fa-av-back{position:absolute;inset:0;background:rgba(0,0,0,.55)}.fa-av-card{position:relative;width:min(440px,100%);box-sizing:border-box;background:var(--card,#0e1a3a);color:var(--tx,#fff);border:1px solid var(--glass-bd,rgba(255,255,255,.18));border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));display:grid;gap:10px;text-align:center}.fa-av-big{width:112px;height:112px;border-radius:50%;margin:0 auto;overflow:hidden;box-shadow:0 0 0 3px rgba(122,162,255,.6)}.fa-av-btn{display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:14px;background:linear-gradient(180deg,#5b8dff,#2457e6);color:#fff;font-weight:600;cursor:pointer}.fh-acc.fa-has-av,.fa-av-acct .fa-av-img{overflow:hidden}.fa-av-acct{display:flex;align-items:center;gap:12px}.fa-av-acct .fa-av-img{width:64px;height:64px;border-radius:50%;flex:none;overflow:hidden;cursor:pointer}';
+          +let queued = false;
+          +export function apply() {
+          +  const h = avatarHtml(), has = !!getAvatar();
+          +  document.querySelectorAll(".fh-acc").forEach((b) => { if (b.dataset.faAv !== (has ? getAvatar().length + "" : "0")) { b.dataset.faAv = has ? getAvatar().length + "" : "0"; b.innerHTML = h; b.classList.toggle("fa-has-av", has); b.setAttribute("aria-label", "Your profile photo"); b.style.padding = "0"; } });
+          +  const app = document.getElementById("app"), h1 = app && app.querySelector("h1");
+          +  if (h1 && h1.textContent.trim() === "Account") {
+          +    let n = document.getElementById("faAvAcct");
+          +    if (!n) { n = document.createElement("div"); n.id = "faAvAcct"; n.className = "card fa-av-acct"; h1.insertAdjacentElement("afterend", n); }
+          +    const key = has ? getAvatar().length + "" : "0";
+          +    if (n.dataset.k !== key) { n.dataset.k = key; n.innerHTML = '<div class="fa-av-img" id="faAvImg">' + h + '</div><div style="flex:1"><b>Profile photo</b><div class="mu">Passport-style picture</div></div><button class="g" id="faAvChange">' + (has ? "Change" : "Add photo") + "</button>"; }
+          +  }
+          +}
+          +function queue() { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; try { apply(); } catch (_) {} }); }
+          +function start() {
+          +  if (document.getElementById("faAvCss")) return;
+          +  const s = document.createElement("style"); s.id = "faAvCss"; s.textContent = CSS; document.head.appendChild(s);
+          +  document.addEventListener("click", (e) => {
+          +    const t = e.target.closest && e.target.closest(".fh-acc,#faAvChange,#faAvImg");
+          +    if (t) { e.preventDefault(); e.stopImmediatePropagation(); openSheet(); }
+          +  }, true);
+          +  new MutationObserver(queue).observe(document.body, { childList: true, subtree: true });
+          +  queue();
+          +}
+          +window.FAAvatar = { get: getAvatar, set: setAvatarFromFile, remove: removeAvatar, open: openSheet, html: avatarHtml };
+          +if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+          diff --git a/index.html b/index.html
+          index c4361fc..6cf5ead 100644
+          --- a/index.html
+          +++ b/index.html
+          @@ -499,7 +499,7 @@ const syncBadge=()=>!AUTH?"Guest · saved on this device":!online()?"📴 Offlin
+           const badge=()=>{const e=document.getElementById("sy");if(e)e.textContent=syncBadge()};
+           function syncSoon(){if(!AUTH)return;dirty=true;badge();clearTimeout(stm);stm=setTimeout(syncNow,1500)}
+           window.addEventListener("online",()=>{dirty=true;syncNow();badge()});window.addEventListener("offline",badge);
+          -function mergeS(R){if(!R)return;S.passed={...(R.passed||{}),...S.passed};Object.keys(R.best||{}).forEach(k=>S.best[k]=Math.max(S.best[k]||0,R.best[k]));
+          +function mergeS(R){if(!R)return;if(R.avatar&&!S.avatar)S.avatar=R.avatar;S.passed={...(R.passed||{}),...S.passed};Object.keys(R.best||{}).forEach(k=>S.best[k]=Math.max(S.best[k]||0,R.best[k]));
+             Object.keys(R.cards||{}).forEach(k=>{if(!S.cards[k]||R.cards[k].b>S.cards[k].b)S.cards[k]=R.cards[k]});
+             const m=new Map([...(R.miss||[]),...S.miss].map(x=>[x.join(","),x]));S.miss=[...m.values()];
+             if(R.streak&&(R.streak.last>S.streak.last||(R.streak.last===S.streak.last&&R.streak.n>S.streak.n)))S.streak=R.streak;
+          @@ -833,7 +833,7 @@ function boot(){if("serviceWorker" in navigator&&/^https?:/.test(location.protoc
+             else if(guestOk()){view="home";render()}else{let seen=null;try{seen=localStorage.getItem("fa_seen")}catch(e){}view=seen?"auth":"landing";render()}}
+           boot();
+ 
+          -</script><script type="module" src="/features/app-hub.mjs"></script><script type="module" src="/features/tutor-live.mjs"></script><script type="module" src="/features/ui-shell.mjs"></script><script type="module" src="/features/ai-tools.mjs"></script><script type="module" src="/features/french-intelligence-compat.mjs"></script><script src="/features/ai-classroom.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>AI Tutor and Dictionary could not load their feature script. Please reload this page or open it in Chrome.</div>')"></script><script src="/features/live-voice.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>Live Conversation could not load its voice module. Please reload this page.</div>')"></script><footer id="lexique-credits" aria-labelledby="lexique-credits-title" style="box-sizing:border-box;max-width:1120px;width:calc(100% - 32px);margin:24px auto 36px;padding:18px 20px;border:1px solid rgba(127,127,127,.28);border-radius:14px;font-size:14px;line-height:1.6;color:inherit">
+          +</script><script type="module" src="/features/app-hub.mjs"></script><script type="module" src="/features/tutor-live.mjs"></script><script type="module" src="/features/ui-shell.mjs"></script><script type="module" src="/features/avatar.mjs"></script><script type="module" src="/features/ai-tools.mjs"></script><script type="module" src="/features/french-intelligence-compat.mjs"></script><script src="/features/ai-classroom.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>AI Tutor and Dictionary could not load their feature script. Please reload this page or open it in Chrome.</div>')"></script><script src="/features/live-voice.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>Live Conversation could not load its voice module. Please reload this page.</div>')"></script><footer id="lexique-credits" aria-labelledby="lexique-credits-title" style="box-sizing:border-box;max-width:1120px;width:calc(100% - 32px);margin:24px auto 36px;padding:18px 20px;border:1px solid rgba(127,127,127,.28);border-radius:14px;font-size:14px;line-height:1.6;color:inherit">
+             <h2 id="lexique-credits-title" style="font-size:1rem;margin:0 0 8px">Credits &amp; data licence</h2>
+             <p style="margin:0 0 8px">Vocabulary data adapted from <a href="https://www.lexique.org/" target="_blank" rel="noopener noreferrer">Lexique 3.83</a>, by Boris New and Christophe Pallier. Lexique-derived lexical data is licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)</a>.</p>
+             <p style="margin:0 0 8px">The built-in Stage A dictionary contains 3,000 imported lemmas with English glosses from the <a href="https://kaikki.org/dictionary/French/" target="_blank" rel="noopener noreferrer">kaikki.org French extract of English Wiktionary</a> (Wiktionary dump 2026-10-01; extract 2026-10-30). Entries are selected by Lexique 3.83 combined books-and-films lemma frequency, filtered to nouns, verbs, adjectives and adverbs, and marked as imported. Changes made: up to three English glosses per entry were cleaned of source markup and capped at 90 characters; selected feminine and plural forms were retained; no example sentences were imported. The adapted Wiktionary-derived data is shared under CC BY-SA 4.0 with source attribution, a licence link, modification notice and share-alike terms.</p>
+          diff --git a/sw.js b/sw.js
+          index fedf155..0b30346 100644
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,4 +1,4 @@
+          -const V="fa-v64",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+          +const V="fa-v65",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/avatar.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+           self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
+           self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&k!==AUD).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+           async function ranged(req,res){const h=req.headers.get("range");if(!h)return res;const b=await res.arrayBuffer(),m=/bytes=(\d+)-(\d*)/.exec(h);if(!m)return res;const s=+m[1],e=m[2]?Math.min(+m[2],b.byteLength-1):b.byteLength-1;
+          UI1_PATCH_EOF
+          git apply --check /tmp/ui1.patch
+          git apply --index /tmp/ui1.patch
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | wc -l)" -eq 4
+          cp features/ui-shell.mjs /tmp/x.mjs; node --check /tmp/x.mjs
+          cp features/ai-tools.mjs /tmp/x.mjs; node --check /tmp/x.mjs; node --check features/ai-classroom.js
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-tutor-live.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node scripts/check-french-intelligence-core.mjs
+          node scripts/check-golden-v4.mjs
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
+          npx playwright install --with-deps chromium
+
+      - name: Generate isolated test runtime configuration
+        env:
+          FA_SUPABASE_URL: https://ci-placeholder.supabase.co
+          FA_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+        run: node scripts/build-runtime-config.mjs
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173 BASE_URL=http://127.0.0.1:4173
+          for s in check-ai-tools.browser check-ui-shell.browser check-tutor-live-engine.browser check-tutor-live.browser check-live-voice-browser check-app-hub.browser check-tutor-retry-browser check-dictionary-stage-a.browser check-french-intelligence.browser check-french-intelligence.ui-parity check-tutor-renderer check-dictionary-practice.browser check-dictionary-phrases.browser check-dictionary-pronunciation.browser check-dictionary-e1.browser check-dictionary-builtin-french.browser; do
+            echo "== $s"; node scripts/$s.mjs
+          done
+
+      - name: Commit and push to the same preview branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'App: profile photo (face icon), class attendance, mute all and end class for all (generated)'
+          git push origin HEAD:refs/heads/feat/academie-gemini-live
