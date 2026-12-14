@@ -10,7 +10,7 @@ function assertEquals(actual: unknown, expected: unknown, message = "Values diff
     throw new Error(`${message}: expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`);
   }
 }
-function assertExists(value: unknown, message = "Expected a value") {
+function assertExists(value: unknown, message = "Expected a value"): asserts value {
   if (value === undefined || value === null) throw new Error(message);
 }
 
