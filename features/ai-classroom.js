@@ -366,11 +366,20 @@
       FA_DAILY_CALL.on("joined-meeting", () => { faSetStatus("Connected"); faRefreshRoster(); });
       FA_DAILY_CALL.on("participant-joined", faRefreshRoster); FA_DAILY_CALL.on("participant-left", faRefreshRoster); FA_DAILY_CALL.on("participant-updated", faRefreshRoster);
       FA_DAILY_CALL.on("left-meeting", () => { if (FA_DAILY_CALL) faExitCall(true); });
-      FA_DAILY_CALL.on("error", (event) => faSetStatus((event && event.errorMsg) || "The call reported an error."));
+      FA_DAILY_CALL.on("error", (event) => { const m = (event && (event.errorMsg || (event.error && (event.error.msg || event.error.type)))) || "The call reported an error."; faSetStatus(m); try { alert("The call reported an error: " + m); } catch (_) {} });
       await FA_DAILY_CALL.join({ url: ticket.url, token: ticket.token });
       faSetStatus("Connected"); faRefreshRoster();
       faRecordAttendance(room, !!ticket.owner, name);
-    } catch (error) { const message = (error && error.message) || "Could not join this live class."; await faExitCall(true); alert(message); }
+    } catch (error) {
+      let detail = "";
+      try {
+        detail = (error && (error.errorMsg || error.message)) || "";
+        if (!detail && error && error.error) detail = [error.error.type, error.error.msg || error.error.message].filter(Boolean).join(": ");
+        if (!detail && error) detail = JSON.stringify(error).slice(0, 240);
+      } catch (_) {}
+      const message = "Could not join this live class." + (detail ? " (" + detail + ")" : "");
+      await faExitCall(true); alert(message);
+    }
   }
   async function faRecordAttendance(room, owner, name) {
     // Best effort: the lecturer's start opens a session row; each student's join is logged against the latest open one.
