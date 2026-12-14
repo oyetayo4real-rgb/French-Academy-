@@ -396,10 +396,21 @@
     const meta = FA_DAILY_META;
     $.innerHTML = (typeof topbar === "function" ? topbar() : "") + '<button class="g" id="faCallBack">← Back</button><h1>📹 ' + faSafe(meta.name) + '</h1><div class="mu" id="faDailyStatus">' + faSafe(meta.status || "Preparing your classroom…") + '</div>' +
       '<div class="card" style="padding:8px"><div id="faDailyFrame" style="width:100%;min-height:420px;border-radius:12px;overflow:hidden;background:#080d18"></div></div>' +
-      (meta.owner ? '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h2>👥 Participants</h2><span class="pill" id="faParticipantCount">Loading…</span></div><div style="display:flex;gap:8px;margin:8px 0"><button class="g" id="faMuteAll" style="flex:1">🔇 Mute everyone</button><button class="g" id="faEndForAll" style="flex:1;color:var(--bad)">⏹ End class for all</button></div><details open><summary>Lecturer controls</summary><p class="mu">Mute an active microphone or remove a participant. Students must enable their own microphone; lecturers cannot remotely unmute them. This does not change class enrolment.</p><input class="inp" id="faRosterSearch" placeholder="Find a student by name"><div id="faDailyRoster"></div></details></div>' : "") +
+      (meta.owner ? '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h2>👥 Participants</h2><span class="pill" id="faParticipantCount">Loading…</span></div><div class="mu">Tip: use the Share screen button in the call toolbar to present slides or your screen.</div><div style="display:flex;gap:8px;margin:8px 0"><button class="g" id="faCopyLink" style="flex:1">🔗 Copy class link</button></div><div style="display:flex;gap:8px;margin:8px 0"><button class="g" id="faMuteAll" style="flex:1">🔇 Mute everyone</button><button class="g" id="faEndForAll" style="flex:1;color:var(--bad)">⏹ End class for all</button></div><details open><summary>Lecturer controls</summary><p class="mu">Mute an active microphone or remove a participant. Students must enable their own microphone; lecturers cannot remotely unmute them. This does not change class enrolment.</p><input class="inp" id="faRosterSearch" placeholder="Find a student by name"><div id="faDailyRoster"></div></details></div>' : "") +
       '<button id="faEndCall" style="width:100%;background:var(--bad)">Leave live class</button>';
     if (typeof bindTop === "function") bindTop(); faRefreshRoster();
   }
+  // Shared class link: https://site/?join=<class id> opens the in-app classroom once the person is signed in.
+  (function faJoinLink() {
+    let id = ""; try { id = new URLSearchParams(location.search).get("join") || ""; if (id) sessionStorage.setItem("fa_join", id); else id = sessionStorage.getItem("fa_join") || ""; } catch (_) {}
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return;
+    let tries = 0;
+    const timer = setInterval(() => {
+      tries += 1;
+      if (typeof AUTH !== "undefined" && AUTH && AUTH.user) { clearInterval(timer); try { sessionStorage.removeItem("fa_join"); history.replaceState(null, "", location.pathname); } catch (_) {} faStartCall(id, "Live class", false, false); }
+      else if (tries > 240) clearInterval(timer);
+    }, 500);
+  })();
   startCall = faStartCall; callView = faCallView; endCall = () => faExitCall(false);
 
   function faVoiceLanguage() { return FA_VOICE.language === "en-US" ? "en-US" : "fr-FR"; }
@@ -819,7 +830,10 @@
     else if (button.id === "faExpandLesson") await faLessonRequest("expand");
     else if (button.id === "faMoreExamples") await faLessonRequest("examples");
     else if (button.id === "faEndCall") await faExitCall(false);
-    else if (button.id === "faMuteAll" && FA_DAILY_CALL && FA_DAILY_META && FA_DAILY_META.owner) {
+    else if (button.id === "faCopyLink" && FA_DAILY_META) {
+      const link = location.origin + "/?join=" + FA_DAILY_META.classId;
+      try { await navigator.clipboard.writeText(link); button.textContent = "Copied ✓"; } catch (_) { prompt("Copy this class link:", link); }
+    } else if (button.id === "faMuteAll" && FA_DAILY_CALL && FA_DAILY_META && FA_DAILY_META.owner) {
       try { faParticipants().forEach((p) => FA_DAILY_CALL.updateParticipant(p.session_id, { setAudio: false })); faSetStatus("Everyone was muted."); }
       catch (error) { alert((error && error.message) || "Could not mute everyone."); }
     } else if (button.id === "faEndForAll" && FA_DAILY_CALL && FA_DAILY_META && FA_DAILY_META.owner) {
