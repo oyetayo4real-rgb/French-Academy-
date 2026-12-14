@@ -208,7 +208,7 @@ export function createLiveRoomHandler(deps: Dependencies = {}) {
 
       const tokenExpiry = Math.floor(now() / 1000) + TOKEN_LIFETIME_SECONDS;
       const displayName = String(profiles[0].full_name || (isLecturer ? "Lecturer" : "Student")).trim().slice(0, 60);
-      const recording = getEnv("DAILY_RECORDING") ?? "local";
+      const recording = getEnv("DAILY_RECORDING") ?? "off";
       const tokenProperties: Json = {
         room_name: roomName,
         user_name: displayName || (isLecturer ? "Lecturer" : "Student"),
