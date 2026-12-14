@@ -1,0 +1,35 @@
+name: Authentication flow regression checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "sw.js"
+      - "scripts/check-auth-flow.mjs"
+      - ".github/workflows/auth-regression.yml"
+  push:
+    branches:
+      - fix/auth-email-recovery-password-visibility
+    paths:
+      - "index.html"
+      - "sw.js"
+      - "scripts/check-auth-flow.mjs"
+      - ".github/workflows/auth-regression.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  auth-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate authentication UI and callback flows
+        run: node scripts/check-auth-flow.mjs
