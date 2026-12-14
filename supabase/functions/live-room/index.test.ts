@@ -1,10 +1,18 @@
-import { assertEquals, assertExists } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { createLiveRoomHandler } from "./index.ts";
 
 const lecturerId = "11111111-1111-4111-8111-111111111111";
 const studentId = "22222222-2222-4222-8222-222222222222";
 const classId = "33333333-3333-4333-8333-333333333333";
-const token = "valid-test-bearer-token-1234567890";
+const bearer = "valid-test-bearer-token-1234567890";
+
+function assertEquals(actual: unknown, expected: unknown, message = "Values differ") {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(`${message}: expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`);
+  }
+}
+function assertExists(value: unknown, message = "Expected a value") {
+  if (value === undefined || value === null) throw new Error(message);
+}
 
 function setup(options: { userId?: string; role?: string; enrolled?: boolean; roomExists?: boolean; authOk?: boolean } = {}) {
   const userId = options.userId ?? lecturerId;
@@ -54,7 +62,7 @@ function setup(options: { userId?: string; role?: string; enrolled?: boolean; ro
 function post(body: unknown = { class_id: classId }) {
   return new Request("https://project.supabase.co/functions/v1/live-room", {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 }

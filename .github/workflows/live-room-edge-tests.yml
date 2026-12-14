@@ -1,0 +1,31 @@
+name: Live room Edge Function checks
+
+on:
+  push:
+    branches:
+      - feat/academie-gemini-live
+    paths:
+      - "supabase/functions/live-room/**"
+      - "supabase/config.toml"
+      - ".github/workflows/live-room-edge-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  live-room:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout same integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/academie-gemini-live
+      - name: Install Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check live-room function and tests
+        run: deno check supabase/functions/live-room/index.ts supabase/functions/live-room/index.test.ts
+      - name: Run authenticated classroom regression tests
+        run: deno test --allow-env supabase/functions/live-room/index.test.ts
