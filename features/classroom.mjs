@@ -134,10 +134,10 @@ async function refreshControl() {
   try {
     const [s, hands, perms, qs, att, polls] = await Promise.all([
       api("/rest/v1/class_sessions?id=eq." + id + "&select=status,topic,started_at,course_id,courses(code,title)"),
-      api("/rest/v1/hand_raises?session_id=eq." + id + "&status=eq.waiting&select=id,note,created_at,profiles(full_name)&order=created_at.asc"),
-      api("/rest/v1/speaker_permissions?session_id=eq." + id + "&revoked_at=is.null&expires_at=gt." + now + "&select=id,expires_at,profiles(full_name)"),
-      api("/rest/v1/class_questions?session_id=eq." + id + "&hidden=eq.false&select=id,body,answer,anonymous,created_at,profiles(full_name)&order=created_at.desc&limit=50"),
-      api("/rest/v1/class_attendance?session_id=eq." + id + "&select=student_id,joined_at,profiles(full_name)&order=joined_at.asc"),
+      api("/rest/v1/hand_raises?session_id=eq." + id + "&status=eq.waiting&select=id,note,created_at,profiles!hand_raises_student_id_fkey(full_name)&order=created_at.asc"),
+      api("/rest/v1/speaker_permissions?session_id=eq." + id + "&revoked_at=is.null&expires_at=gt." + now + "&select=id,expires_at,profiles!speaker_permissions_student_id_fkey(full_name)"),
+      api("/rest/v1/class_questions?session_id=eq." + id + "&hidden=eq.false&select=id,body,answer,anonymous,created_at,profiles!class_questions_student_id_fkey(full_name)&order=created_at.desc&limit=50"),
+      api("/rest/v1/class_attendance?session_id=eq." + id + "&select=student_id,joined_at,profiles!class_attendance_student_id_fkey(full_name)&order=joined_at.asc"),
       api("/rest/v1/class_polls?session_id=eq." + id + "&select=id,question,options,status&order=created_at.desc&limit=3")]);
     const ses = s && s[0]; if (!ses) return; R.courseId = ses.course_id;
     const t = q(".rm-top h1"); if (t) t.textContent = "Control room"; const sb = q(".rm-top .rm-sub"); if (sb) sb.textContent = (ses.courses ? ses.courses.code + " · " : "") + ses.topic + (ses.status !== "live" ? " (" + ses.status + ")" : "");
