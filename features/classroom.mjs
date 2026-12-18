@@ -1,6 +1,7 @@
 // University classroom (Milestone 1): courses, timetable, live sessions, attendance, hand raising,
 // written questions, polls, announcements and materials. Control plane only: live video comes in a later phase.
 // All permission decisions are enforced by the database (row level security and RPC functions).
+import * as MD from "./classroom-media.mjs";
 const E = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const app = () => document.getElementById("app");
 const q = (s) => app().querySelector(s);
@@ -19,7 +20,7 @@ const friendly = (e) => {
   if (/not live|not enrolled/i.test(m)) return "This lecture is not live, or you are not enrolled in its course.";
   return m;
 };
-function stop() { if (R.timer) { clearInterval(R.timer); R.timer = null; } }
+function stop() { if (R.timer) { clearInterval(R.timer); R.timer = null; } MD.disconnect(); }
 function go(scr, sid) { stop(); R.scr = scr; R.sid = sid || null; if (typeof render === "function") { view = "room"; render(); } }
 function top(title, sub, back) {
   return '<div class="rm-top">' + (back ? '<button class="rm-back" data-rm="back" aria-label="Back">&#8249;</button>' : "") + '<div style="flex:1;min-width:0"><h1>' + E(title) + "</h1>" + (sub ? '<div class="rm-sub">' + E(sub) + "</div>" : "") + "</div></div>";
@@ -57,7 +58,7 @@ async function studentHome() {
 async function lectureView() {
   const a = app(); stop();
   a.innerHTML = top("Lecture", "", true) + '<div class="rm-body"><div id="rmErr" class="rm-err"></div>' +
-    '<div class="rm-stage">Lecturer stage<br><small>Live video arrives in the next phase. Questions, hands and attendance work now.</small></div>' +
+    MD.stageHtml(false) +
     '<div id="rmHand" class="rm-card"></div><div id="rmPoll"></div>' +
     '<div class="rm-card"><b>Ask a question</b><textarea class="rm-in" id="rmQtext" rows="2" maxlength="500" placeholder="Type your question"></textarea><label class="rm-chk"><input type="checkbox" id="rmAnon"> Ask anonymously</label><button class="rm-btn" data-rm="ask">Send question</button></div>' +
     '<div id="rmQs"></div><div id="rmMat"></div></div>';
@@ -77,6 +78,7 @@ async function refreshLecture() {
     const ses = s && s[0]; if (!ses) return;
     const t = q(".rm-top h1"); if (t) t.textContent = (ses.courses ? ses.courses.code + " · " : "") + ses.topic;
     const hd = q("#rmHand"); if (!hd) return;
+    if (ses.status === "live") { MD.connect(id, q("#rmStage"), false); MD.setSpeaking(perms.length > 0); } else MD.disconnect();
     if (ses.status !== "live") { hd.innerHTML = "<b>" + (ses.status === "ended" ? "This lecture has ended." : "The lecturer has not started yet.") + "</b>"; }
     else if (perms.length) hd.innerHTML = '<div class="rm-ok"><b>You may speak</b><div class="rm-sub">The lecturer approved your turn until ' + E(clock(perms[0].expires_at)) + ".</div></div>";
     else if (hands.length) hd.innerHTML = '<div class="rm-wait"><b>Your hand is raised</b><div class="rm-sub">' + (hands[0].status === "waiting" ? "Waiting for the lecturer to answer." : "Your turn has ended.") + '</div><button class="rm-btn ghost" data-rm="lower">Lower hand</button></div>';
@@ -120,7 +122,7 @@ async function lecturerHome() {
 async function controlView() {
   const a = app(); stop();
   a.innerHTML = top("Control room", "", true) + '<div class="rm-body"><div id="rmErr" class="rm-err"></div>' +
-    '<div class="rm-stage">Your stage<br><small>Live video arrives in the next phase.</small></div><div id="rmStats" class="rm-stats"></div>' +
+    MD.stageHtml(true) + '<div id="rmStats" class="rm-stats"></div>' +
     '<div class="rm-card"><b>Speaking queue</b><div id="rmQueue" class="rm-muted">Loading…</div></div>' +
     '<div class="rm-card"><b>Written questions</b><div id="rmQs" class="rm-muted"></div></div>' +
     '<div class="rm-card"><b>Poll</b><div id="rmPolls"></div><details><summary>Launch a poll</summary><input class="rm-in" id="rmPq" placeholder="Question"><input class="rm-in" id="rmPo1" placeholder="Option 1"><input class="rm-in" id="rmPo2" placeholder="Option 2"><input class="rm-in" id="rmPo3" placeholder="Option 3 (optional)"><button class="rm-btn" data-rm="poll">Launch poll</button></details></div>' +
@@ -135,15 +137,16 @@ async function refreshControl() {
     const [s, hands, perms, qs, att, polls] = await Promise.all([
       api("/rest/v1/class_sessions?id=eq." + id + "&select=status,topic,started_at,course_id,courses(code,title)"),
       api("/rest/v1/hand_raises?session_id=eq." + id + "&status=eq.waiting&select=id,note,created_at,profiles!hand_raises_student_id_fkey(full_name)&order=created_at.asc"),
-      api("/rest/v1/speaker_permissions?session_id=eq." + id + "&revoked_at=is.null&expires_at=gt." + now + "&select=id,expires_at,profiles!speaker_permissions_student_id_fkey(full_name)"),
+      api("/rest/v1/speaker_permissions?session_id=eq." + id + "&revoked_at=is.null&expires_at=gt." + now + "&select=id,student_id,expires_at,profiles!speaker_permissions_student_id_fkey(full_name)"),
       api("/rest/v1/class_questions?session_id=eq." + id + "&hidden=eq.false&select=id,body,answer,anonymous,created_at,profiles!class_questions_student_id_fkey(full_name)&order=created_at.desc&limit=50"),
       api("/rest/v1/class_attendance?session_id=eq." + id + "&select=student_id,joined_at,profiles!class_attendance_student_id_fkey(full_name)&order=joined_at.asc"),
       api("/rest/v1/class_polls?session_id=eq." + id + "&select=id,question,options,status&order=created_at.desc&limit=3")]);
     const ses = s && s[0]; if (!ses) return; R.courseId = ses.course_id;
     const t = q(".rm-top h1"); if (t) t.textContent = "Control room"; const sb = q(".rm-top .rm-sub"); if (sb) sb.textContent = (ses.courses ? ses.courses.code + " · " : "") + ses.topic + (ses.status !== "live" ? " (" + ses.status + ")" : "");
+    if (ses.status === "live") MD.connect(id, q("#rmStage"), true); else MD.disconnect();
     const open = qs.filter((x) => !x.answer).length;
     q("#rmStats").innerHTML = [["Present", att.length], ["Hands up", hands.length], ["Questions", open], ["Speaking", perms.length]].map((x) => '<div class="rm-stat"><b>' + x[1] + "</b><span>" + x[0] + "</span></div>").join("");
-    q("#rmQueue").innerHTML = (perms.map((p) => '<div class="rm-row rm-ok"><div style="flex:1"><b>' + nm(p.profiles) + '</b><div class="rm-sub">Speaking until ' + E(clock(p.expires_at)) + '</div></div><button class="rm-btn ghost" data-rm="revoke" data-id="' + E(p.id) + '">End turn</button></div>').join("")) +
+    q("#rmQueue").innerHTML = (perms.map((p) => '<div class="rm-row rm-ok"><div style="flex:1"><b>' + nm(p.profiles) + '</b><div class="rm-sub">Speaking until ' + E(clock(p.expires_at)) + '</div></div><button class="rm-btn ghost" data-rm="revoke" data-id="' + E(p.id) + '" data-st="' + E(p.student_id) + '">End turn</button></div>').join("")) +
       (hands.map((h) => '<div class="rm-item"><b>' + nm(h.profiles) + "</b>" + (h.note ? '<div class="rm-sub">' + E(h.note) + "</div>" : "") + '<div class="rm-row"><button class="rm-btn" data-rm="approve" data-id="' + E(h.id) + '">Approve</button><button class="rm-btn ghost" data-rm="decline" data-id="' + E(h.id) + '">Decline</button></div></div>').join("")) || (perms.length ? "" : "No raised hands.");
     const qsEl = q("#rmQs"), typing = document.activeElement && document.activeElement.classList.contains("rm-ans");
     if (!typing) qsEl.innerHTML = qs.length ? qs.map((x) => '<div class="rm-item"><div class="rm-sub">' + (x.anonymous ? "Anonymous" : nm(x.profiles)) + " · " + E(clock(x.created_at)) + "</div>" + E(x.body) + (x.answer ? '<div class="rm-answer"><b>You:</b> ' + E(x.answer) + "</div>" : '<div class="rm-row"><input class="rm-in rm-ans" id="ans' + E(x.id) + '" placeholder="Your answer" style="flex:1"><button class="rm-btn" data-rm="answer" data-id="' + E(x.id) + '">Answer</button></div>') + '<button class="rm-link" data-rm="hide" data-id="' + E(x.id) + '">Hide</button></div>').join("") : "No questions yet.";
@@ -176,9 +179,9 @@ async function act(btn) {
       await api("/rest/v1/class_sessions", { m: "POST", h: { Prefer: "return=minimal" }, body: { course_id: course, lecturer_id: me(), topic, starts_at: start.toISOString(), ends_at: end.toISOString(), slot } });
       go("home");
     }
-    else if (a === "end") { if (confirm("End the lecture for everyone?")) { await rpc("end_class_session", { p_id: R.sid }); go("home"); } }
+    else if (a === "end") { if (confirm("End the lecture for everyone?")) { await rpc("end_class_session", { p_id: R.sid }); await MD.endMedia(R.sid); go("home"); } }
     else if (a === "approve" || a === "decline") { await rpc("decide_hand_raise", { p_id: id, p_approve: a === "approve", p_minutes: 3 }); await refreshControl(); }
-    else if (a === "revoke") { await rpc("revoke_speaker", { p_permission: id }); await refreshControl(); }
+    else if (a === "revoke") { await rpc("revoke_speaker", { p_permission: id }); MD.revokeMedia(R.sid, btn.dataset.st); await refreshControl(); }
     else if (a === "answer") { const v = (q("#ans" + id) || {}).value; if (v && v.trim()) { await api("/rest/v1/class_questions?id=eq." + id, { m: "PATCH", h: { Prefer: "return=minimal" }, body: { answer: v.trim().slice(0, 1000), answered_at: new Date().toISOString() } }); await refreshControl(); } }
     else if (a === "hide") { await api("/rest/v1/class_questions?id=eq." + id, { m: "PATCH", h: { Prefer: "return=minimal" }, body: { hidden: true } }); await refreshControl(); }
     else if (a === "poll") {
@@ -197,7 +200,7 @@ async function act(btn) {
   } catch (e) { err(friendly(e)); } finally { R.busy = false; }
 }
 
-const CSS = '.rm-top{display:flex;align-items:center;gap:10px;margin:6px 0 12px}.rm-top h1{margin:0;font:700 22px Georgia,serif}.rm-back{width:44px;height:44px;min-height:44px;border-radius:14px;padding:0;font-size:26px;background:var(--glass,rgba(255,255,255,.08))!important;color:var(--tx,#fff)!important;border:1px solid var(--glass-bd,rgba(255,255,255,.16))!important;box-shadow:none!important}.rm-body{display:grid;gap:10px;padding-bottom:120px}.rm-card{border-radius:16px;padding:12px 14px;background:var(--glass,rgba(255,255,255,.07));border:1px solid var(--glass-bd,rgba(255,255,255,.14));display:grid;gap:8px}.rm-hero{border-radius:20px;padding:16px;background:linear-gradient(135deg,rgba(36,87,230,.75),rgba(90,63,208,.5));border:1px solid rgba(255,255,255,.2);display:grid;gap:10px;color:#fff}.rm-live,.rm-livetag{font-size:12px;font-weight:700;letter-spacing:.08em;color:#ffb3b3}.rm-title{font:700 19px Georgia,serif}.rm-sub{font-size:12px;color:var(--mu,#a9b8e0)}.rm-muted{color:var(--mu,#a9b8e0);font-size:14px}.rm-h2{margin:6px 0 0;font-size:15px;color:var(--mu,#a9b8e0);font-weight:600}.rm-row{display:flex;gap:8px;align-items:center}.rm-in{width:100%;box-sizing:border-box;min-height:46px;border-radius:12px;border:1px solid var(--glass-bd,rgba(255,255,255,.18));background:rgba(255,255,255,.08);color:inherit;padding:8px 12px;font-size:15px}.rm-btn{min-height:46px;padding:0 16px;border-radius:12px;font-weight:700}.rm-btn.ghost{background:transparent!important;border:1px solid rgba(255,255,255,.3)!important;box-shadow:none!important;color:inherit!important}.rm-btn.light{background:#fff!important;color:#1b3fae!important}.rm-btn.danger{background:#c92a2a!important}.rm-stage{border-radius:18px;min-height:150px;background:#050a1c;border:1px solid rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;text-align:center;color:#a9b8e0;line-height:1.5;padding:12px}.rm-err{color:#ffb3b3;font-size:14px;min-height:0}.rm-ok{border-radius:14px;padding:10px 12px;background:rgba(46,160,67,.18);border:1px solid rgba(46,160,67,.5)}.rm-wait{display:grid;gap:8px}.rm-answer{margin-top:6px;padding:8px;border-radius:10px;background:rgba(36,87,230,.3);font-size:14px}.rm-opt{display:block;width:100%;margin-top:6px;min-height:46px;border-radius:12px;background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.2)!important;box-shadow:none!important;color:inherit!important;text-align:left;padding:0 12px}.rm-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.rm-stat{border-radius:14px;padding:10px;background:var(--glass,rgba(255,255,255,.07));border:1px solid var(--glass-bd,rgba(255,255,255,.14));display:grid}.rm-stat b{font:700 20px Georgia,serif}.rm-stat span{font-size:11px;color:var(--mu,#a9b8e0)}.rm-item{padding:10px 0;border-top:1px solid rgba(255,255,255,.1);display:grid;gap:6px}.rm-link{background:none!important;border:0!important;box-shadow:none!important;color:#8fb0ff!important;min-height:36px;justify-self:start;padding:0}.rm-chk{display:flex;gap:8px;align-items:center;font-size:14px}.rm-l{font-size:12px;color:var(--mu,#a9b8e0)}.rm-code{letter-spacing:.12em}.rm-bar{position:relative;display:flex;justify-content:space-between;padding:6px 8px;margin-top:4px;border-radius:8px;background:rgba(255,255,255,.08);overflow:hidden;font-size:13px}.rm-bar i{position:absolute;left:0;top:0;bottom:0;background:rgba(122,162,255,.35);z-index:0}.rm-bar span,.rm-bar em{position:relative;z-index:1;font-style:normal}';
+const CSS = '.rm-stage{position:relative;flex-direction:column;gap:8px}.rm-stage.live{padding:0;overflow:hidden;background:#000;display:block}.rm-vids{display:grid;gap:4px;width:100%}.rm-vids video{width:100%;max-height:62vh;background:#000;object-fit:contain}.rm-note{font-size:14px;color:#c9d5f5;padding:6px 10px}.rm-stage.live .rm-note{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.55);border-radius:8px;padding:4px 8px;font-size:12px}.rm-ctl{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:8px}.rm-stage.live .rm-ctl{position:absolute;right:6px;top:6px;padding:0}.rm-md{min-height:44px;padding:0 14px;border-radius:12px;background:rgba(255,255,255,.14)!important;border:1px solid rgba(255,255,255,.3)!important;color:#fff!important;box-shadow:none!important;font-weight:700}.rm-md.on{background:#2457e6!important}.rm-top{display:flex;align-items:center;gap:10px;margin:6px 0 12px}.rm-top h1{margin:0;font:700 22px Georgia,serif}.rm-back{width:44px;height:44px;min-height:44px;border-radius:14px;padding:0;font-size:26px;background:var(--glass,rgba(255,255,255,.08))!important;color:var(--tx,#fff)!important;border:1px solid var(--glass-bd,rgba(255,255,255,.16))!important;box-shadow:none!important}.rm-body{display:grid;gap:10px;padding-bottom:120px}.rm-card{border-radius:16px;padding:12px 14px;background:var(--glass,rgba(255,255,255,.07));border:1px solid var(--glass-bd,rgba(255,255,255,.14));display:grid;gap:8px}.rm-hero{border-radius:20px;padding:16px;background:linear-gradient(135deg,rgba(36,87,230,.75),rgba(90,63,208,.5));border:1px solid rgba(255,255,255,.2);display:grid;gap:10px;color:#fff}.rm-live,.rm-livetag{font-size:12px;font-weight:700;letter-spacing:.08em;color:#ffb3b3}.rm-title{font:700 19px Georgia,serif}.rm-sub{font-size:12px;color:var(--mu,#a9b8e0)}.rm-muted{color:var(--mu,#a9b8e0);font-size:14px}.rm-h2{margin:6px 0 0;font-size:15px;color:var(--mu,#a9b8e0);font-weight:600}.rm-row{display:flex;gap:8px;align-items:center}.rm-in{width:100%;box-sizing:border-box;min-height:46px;border-radius:12px;border:1px solid var(--glass-bd,rgba(255,255,255,.18));background:rgba(255,255,255,.08);color:inherit;padding:8px 12px;font-size:15px}.rm-btn{min-height:46px;padding:0 16px;border-radius:12px;font-weight:700}.rm-btn.ghost{background:transparent!important;border:1px solid rgba(255,255,255,.3)!important;box-shadow:none!important;color:inherit!important}.rm-btn.light{background:#fff!important;color:#1b3fae!important}.rm-btn.danger{background:#c92a2a!important}.rm-stage{border-radius:18px;min-height:150px;background:#050a1c;border:1px solid rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;text-align:center;color:#a9b8e0;line-height:1.5;padding:12px}.rm-err{color:#ffb3b3;font-size:14px;min-height:0}.rm-ok{border-radius:14px;padding:10px 12px;background:rgba(46,160,67,.18);border:1px solid rgba(46,160,67,.5)}.rm-wait{display:grid;gap:8px}.rm-answer{margin-top:6px;padding:8px;border-radius:10px;background:rgba(36,87,230,.3);font-size:14px}.rm-opt{display:block;width:100%;margin-top:6px;min-height:46px;border-radius:12px;background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.2)!important;box-shadow:none!important;color:inherit!important;text-align:left;padding:0 12px}.rm-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.rm-stat{border-radius:14px;padding:10px;background:var(--glass,rgba(255,255,255,.07));border:1px solid var(--glass-bd,rgba(255,255,255,.14));display:grid}.rm-stat b{font:700 20px Georgia,serif}.rm-stat span{font-size:11px;color:var(--mu,#a9b8e0)}.rm-item{padding:10px 0;border-top:1px solid rgba(255,255,255,.1);display:grid;gap:6px}.rm-link{background:none!important;border:0!important;box-shadow:none!important;color:#8fb0ff!important;min-height:36px;justify-self:start;padding:0}.rm-chk{display:flex;gap:8px;align-items:center;font-size:14px}.rm-l{font-size:12px;color:var(--mu,#a9b8e0)}.rm-code{letter-spacing:.12em}.rm-bar{position:relative;display:flex;justify-content:space-between;padding:6px 8px;margin-top:4px;border-radius:8px;background:rgba(255,255,255,.08);overflow:hidden;font-size:13px}.rm-bar i{position:absolute;left:0;top:0;bottom:0;background:rgba(122,162,255,.35);z-index:0}.rm-bar span,.rm-bar em{position:relative;z-index:1;font-style:normal}';
 
 function start() {
   if (document.getElementById("faRoomCss")) return;
@@ -205,6 +208,8 @@ function start() {
   document.addEventListener("click", (e) => {
     const o = e.target.closest && e.target.closest("#faRoomOpen");
     if (o) { e.preventDefault(); go("home"); return; }
+    const md = e.target.closest && e.target.closest("[data-md]");
+    if (md && view === "room" && app().contains(md)) { e.preventDefault(); MD.toggle(md.dataset.md); return; }
     const b = e.target.closest && e.target.closest("[data-rm]");
     if (b && view === "room" && app().contains(b)) { e.preventDefault(); act(b); }
   });
