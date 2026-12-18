@@ -205,7 +205,7 @@ async function act(btn) {
     else if (a === "control") go("control", id);
     else if (a === "start") { await rpc("start_class_session", { p_id: id }); go("control", id); }
     else if (a === "cancel") { if (confirm("Delete this lecture?")) { await api("/rest/v1/class_sessions?id=eq." + id, { m: "DELETE", h: { Prefer: "return=minimal" } }); go("home"); } }
-    else if (a === "joincourse") { const c = q("#rmCode").value.trim(); if (!c) throw new Error("Enter the course code."); const n = await rpc("join_course", { p_code: c }); if (!n) throw new Error("No course found with that code."); go("home"); }
+    else if (a === "joincourse") { const c = q("#rmCode").value.trim(); if (!c) throw new Error("Enter the course code."); const n = await rpc("join_course", { p_code: c }); if (!n) { const old = await rpc("join_class", { code: c }).catch(() => null); if (old) { R.scr = "home"; throw new Error("That is a class code. You joined the class " + old + ". Live lectures use the course code your lecturer gave you for the course."); } throw new Error("No course found with that code. Check it with your lecturer."); } go("home"); }
     else if (a === "newcourse") { const c = q("#rmNc").value.trim(), t = q("#rmNt").value.trim(); if (!c || !t) throw new Error("Enter a code and a title."); await rpc("create_course", { p_code: c, p_title: t, p_description: "" }); go("home"); }
     else if (a === "schedule") {
       const course = q("#rmC").value, topic = q("#rmT").value.trim(), d = q("#rmD").value, slot = +q("#rmS").value, len = +q("#rmL").value;
