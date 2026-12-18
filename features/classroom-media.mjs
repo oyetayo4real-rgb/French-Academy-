@@ -56,6 +56,12 @@ export async function connect(sessionId, stage, host) {
     M.room = null; M.sid = null; M.stage = stage; M.failAt = Date.now();
     M.note = (e && e.message) || "Could not connect to live video.";
     if (/not live/i.test(M.note)) M.note = "This lecture is not live yet.";
+    if (/invalid token|signal connection|unauthor/i.test(M.note) && host) {
+      try {
+        const d = await call({ action: "diag" });
+        M.note = "LiveKit refused the ticket. Check: address " + (d.url_ok ? "looks right" : "is wrong (" + d.url_host + ")") + "; key " + (d.key_starts_API ? "starts with API" : "does not start with API") + " (" + d.key_len + " chars); secret " + d.secret_len + " chars; LiveKit replied " + d.livekit_status + (d.livekit_status === 200 ? " (keys are valid)" : " (key and secret do not match this project)") + ".";
+      } catch (_) {}
+    }
     paint();
   }
 }
