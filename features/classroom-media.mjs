@@ -14,6 +14,9 @@ function paint() {
     c.style.display = M.host && M.room ? "flex" : "none";
     const lp = M.room && M.room.localParticipant;
     const set = (k, on) => { const b = c.querySelector('[data-md="' + k + '"]'); if (b) { b.classList.toggle("on", !!on); b.setAttribute("aria-pressed", on ? "true" : "false"); } };
+    const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+    const sb = c.querySelector('[data-md="screen"]'); if (sb) sb.style.display = canShare ? "" : "none";
+    if (!canShare && M.host && !M.note) M.note = "Screen sharing works on a laptop or desktop browser, not on phones.";
     if (lp) { set("cam", lp.isCameraEnabled); set("mic", lp.isMicrophoneEnabled); set("screen", lp.isScreenShareEnabled); }
   }
   const v = st.querySelector(".rm-vids");
@@ -84,9 +87,9 @@ export async function toggle(kind) {
     const lp = r.localParticipant;
     if (kind === "cam") await lp.setCameraEnabled(!lp.isCameraEnabled);
     else if (kind === "mic") await lp.setMicrophoneEnabled(!lp.isMicrophoneEnabled);
-    else if (kind === "screen") await lp.setScreenShareEnabled(!lp.isScreenShareEnabled, { audio: true });
+    else if (kind === "screen") { if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) throw new Error("NoScreen"); await lp.setScreenShareEnabled(!lp.isScreenShareEnabled, { audio: true }); }
     else if (kind === "sound") await r.startAudio();
-  } catch (e) { M.note = /denied|permission|NotAllowed/i.test(String(e && e.message)) ? "Allow camera, microphone or screen access in your browser." : "That did not work. Please try again."; }
+  } catch (e) { M.note = /NoScreen/.test(String(e && e.message)) ? "Screen sharing works on a laptop or desktop browser, not on phones." : /denied|permission|NotAllowed/i.test(String(e && e.message)) ? "Allow camera, microphone or screen access in your browser." : "That did not work. Please try again."; }
   M.busy = false; paint();
 }
 export const revokeMedia = (sid, student) => call({ action: "revoke", session_id: sid, student_id: student }).catch(() => {});
