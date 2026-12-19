@@ -139,7 +139,7 @@ async function controlView() {
     '<div class="rm-card" id="rmNotesCard"><b>Instructor notes</b><textarea class="rm-in" id="rmNotes" rows="5" placeholder="Private notes for this lecture. Saved on this device only."></textarea></div></div>' +
     '<div class="ca-left"><div class="rm-card"><b id="rmLTitle">Lecture</b><div id="rmLInfo" class="rm-sub"></div></div>' +
     '<div class="rm-card"><b>Quick actions</b><button class="rm-btn" data-rm="jump" data-t="rmPollNew">Launch poll</button><button class="rm-btn ghost" data-rm="jump" data-t="rmShareCard">Share document</button></div>' +
-    '<div class="rm-card"><b>Course lectures</b><div id="rmCL" class="rm-muted"></div></div></div></div>' + DK.mbMid() + DK.mbAnn() + DK.mbLow() + DK.mbNav() + '</div>';
+    '<div class="rm-card"><b>Course lectures</b><div id="rmCL" class="rm-muted"></div></div></div></div>' + DK.mbMid() + DK.mbAnn() + DK.mbNav() + '</div>';
   try { const nt = q("#rmNotes"); nt.value = localStorage.getItem("fa_notes_" + R.sid) || ""; nt.addEventListener("input", () => { try { localStorage.setItem("fa_notes_" + R.sid, nt.value); } catch (_) {} }); } catch (_) {}
   await refreshControl(); R.timer = setInterval(() => { if (view !== "room" || R.scr !== "control") return stop(); refreshControl(); }, 3500);
 }

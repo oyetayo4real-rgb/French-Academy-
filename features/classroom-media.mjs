@@ -16,7 +16,7 @@ function paint() {
     const set = (k, on) => document.querySelectorAll('[data-md="' + k + '"]').forEach((b) => { b.classList.toggle("on", !!on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
     const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
     document.querySelectorAll('[data-md="screen"]').forEach((sb) => { sb.style.display = canShare ? "" : "none"; });
-    if (!canShare && M.host && !M.note) M.note = "Screen sharing works on a laptop or desktop browser, not on phones.";
+    document.querySelectorAll(".mb-sharep").forEach((sb) => { sb.style.display = canShare ? "none" : ""; });
     if (lp) { set("cam", lp.isCameraEnabled); set("mic", lp.isMicrophoneEnabled); set("screen", lp.isScreenShareEnabled); }
   }
   const v = st.querySelector(".rm-vids");
