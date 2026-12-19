@@ -13,9 +13,9 @@ function paint() {
   if (c) {
     c.style.display = M.host && M.room ? "flex" : "none";
     const lp = M.room && M.room.localParticipant;
-    const set = (k, on) => { const b = c.querySelector('[data-md="' + k + '"]'); if (b) { b.classList.toggle("on", !!on); b.setAttribute("aria-pressed", on ? "true" : "false"); } };
+    const set = (k, on) => document.querySelectorAll('[data-md="' + k + '"]').forEach((b) => { b.classList.toggle("on", !!on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
     const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
-    const sb = c.querySelector('[data-md="screen"]'); if (sb) sb.style.display = canShare ? "" : "none";
+    document.querySelectorAll('[data-md="screen"]').forEach((sb) => { sb.style.display = canShare ? "" : "none"; });
     if (!canShare && M.host && !M.note) M.note = "Screen sharing works on a laptop or desktop browser, not on phones.";
     if (lp) { set("cam", lp.isCameraEnabled); set("mic", lp.isMicrophoneEnabled); set("screen", lp.isScreenShareEnabled); }
   }
@@ -97,3 +97,5 @@ export const endMedia = (sid) => call({ action: "end", session_id: sid }).catch(
 export const stageHtml = (host) => '<div id="rmStage" class="rm-stage"><div class="rm-vids"></div><div class="rm-note"></div>' +
   '<div class="rm-ctl" style="display:none">' + (host ? '<button class="rm-md" data-md="cam">Camera</button><button class="rm-md" data-md="mic">Mic</button><button class="rm-md" data-md="screen">Share screen</button>' : "") + "</div>" +
   '<button class="rm-md" data-md="sound" style="display:none">Tap to hear the lecture</button></div>';
+
+export const state = () => ({ connected: !!M.room, note: M.note });

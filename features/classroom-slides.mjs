@@ -2,7 +2,7 @@
 // Works on every phone because it needs no screen capture.
 const cache = new Map();
 const E = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-export const slideHtml = () => '<div class="rm-slide" style="display:none"><img alt="Slide"><span class="rm-pg"></span></div>';
+export const slideHtml = (host) => '<div class="rm-slide" style="display:none"><img alt="Slide"><div class="rm-sctl">' + (host ? '<button class="rm-sb" data-rm="sl-prev" aria-label="Previous slide">&#8249;</button>' : "") + '<span class="rm-pg"></span>' + (host ? '<button class="rm-sb" data-rm="sl-next" aria-label="Next slide">&#8250;</button>' : "") + '</div><button class="rm-sb rm-fs" data-rm="fs" aria-label="Full screen">&#9974;</button></div>';
 
 async function blobUrl(path) {
   if (cache.has(path)) return cache.get(path);
@@ -62,11 +62,26 @@ export async function clear(sid, list) {
   await patch(sid, { slides: [], slide_index: -1 });
   try { await api("/storage/v1/object/class-slides", { m: "DELETE", body: { prefixes: list } }); } catch (_) {}
 }
-export const panelHtml = () => '<div class="rm-card" id="rmSlideCard"><b>Slides</b><div id="rmSlideInfo" class="rm-muted">No slides yet. Add pictures of your slides or notes.</div>' +
+export const panelHtml = () => '<div class="rm-card" id="rmSlideCard"><b>Slides</b><div id="rmSlideInfo" class="rm-muted">No slides yet. Add pictures of your slides or notes.</div><div id="rmThumbs" class="rm-thumbs"></div>' +
   '<div class="rm-ctl2row"><label class="rm-btn" style="display:inline-block;text-align:center;cursor:pointer">Add slide pictures<input id="rmSlideFile" type="file" accept="image/*" multiple style="display:none"></label></div>' +
   '<div class="rm-ctl2row"><button class="rm-btn ghost" data-rm="sl-prev">Previous</button><button class="rm-btn" data-rm="sl-next">Next</button><button class="rm-btn ghost" data-rm="sl-hide">Hide</button><button class="rm-btn ghost" data-rm="sl-clear">Remove all</button></div></div>';
 export function paintInfo(ses) {
   const el = document.getElementById("rmSlideInfo"); if (!el) return;
   const n = (ses.slides || []).length;
   el.textContent = !n ? "No slides yet. Add pictures of your slides or notes." : ses.slide_index < 0 ? n + " slides ready. Press Next to show them to the class." : "Showing slide " + (ses.slide_index + 1) + " of " + n + ".";
+}
+
+let thumbKey = "";
+export async function paintThumbs(ses) {
+  const box = document.getElementById("rmThumbs"); if (!box) return;
+  const list = ses.slides || [], key = list.join("|") + "#" + ses.slide_index;
+  if (key === thumbKey) return; thumbKey = key;
+  box.querySelectorAll(".rm-th").forEach((b) => b.classList.toggle("on", Number(b.dataset.i) === ses.slide_index));
+  if (box.dataset.k === list.join("|")) return;
+  box.dataset.k = list.join("|"); box.innerHTML = "";
+  for (let i = 0; i < list.length; i++) {
+    const b = document.createElement("button"); b.className = "rm-th" + (i === ses.slide_index ? " on" : ""); b.dataset.rm = "sl-go"; b.dataset.i = i; b.innerHTML = "<img alt=''><span>" + (i + 1) + "</span>";
+    box.appendChild(b);
+    blobUrl(list[i]).then((u) => { b.querySelector("img").src = u; }).catch(() => {});
+  }
 }
