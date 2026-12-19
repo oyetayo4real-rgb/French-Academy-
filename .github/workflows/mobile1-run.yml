@@ -1,0 +1,254 @@
+name: Phone control room on one screen
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/mobile1-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restyle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/academie-gemini-live
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = "48a5397004b1692f71ebaceac8c67395b2349e58" || echo "NOTE: the branch has moved on since this change was prepared"
+          cat > /tmp/ui1.patch <<'UI1_PATCH_EOF'
+          diff --git a/features/classroom-desk.mjs b/features/classroom-desk.mjs
+          index eee92bf..7d34e4d 100644
+          --- a/features/classroom-desk.mjs
+          +++ b/features/classroom-desk.mjs
+          @@ -31,6 +31,52 @@ export function paint(ses, conn) {
+             const c = g("dkConn"); if (c) { c.classList.toggle("ok", !!conn.connected); c.querySelector("b").textContent = conn.connected ? "Connected" : "Connecting"; c.querySelector("small").textContent = conn.connected ? "Live video" : "Live video"; }
+             const p = g("dkPres"); if (p) p.classList.toggle("on", ses.slide_index >= 0);
+           }
+          +
+          +export const mbHead = (avatar, name) => '<div class="mb-head"><button class="mb-back" data-rm="back" aria-label="Back">&#8249;</button><span class="dk-crest">FA</span><b>FRENCH<br>ACADEMY</b><span style="flex:1"></span>' +
+          +  (avatar ? '<img class="dk-av" alt="" src="' + E(avatar) + '">' : '<span class="dk-av">' + E((name || "L").trim().charAt(0).toUpperCase()) + "</span>") + '</div>';
+          +export const mbMid = () => '<div class="mb-mid"><div class="mb-card" id="mbPart" data-rm="sheet" data-s="people"><div class="mb-h"><span>' + ico.users + 'Participants</span><span class="dk-online" id="mbOnline"></span></div><div id="mbStack" class="dk-stack"></div><div class="mb-link">View all participants &rarr;</div></div>' +
+          +  '<div class="mb-card" id="mbEng"><div class="mb-h"><span>' + ico.poll + 'Engagement</span></div><div id="mbEngT" class="mb-eng"></div></div></div>';
+          +export const mbAnn = () => '<div class="mb-card mb-ann"><span class="mb-ic">' + ico.mega + '</span><input id="mbAnnIn" class="mb-in" maxlength="1000" placeholder="Type your announcement…" aria-label="Announcement"><button class="mb-send" data-rm="mb-announce">Send</button></div>';
+          +export const mbLow = () => '<div class="mb-low"><div class="mb-card" id="mbSlides"><div class="mb-h"><span>' + ico.full + 'Slides</span><button class="mb-pill" data-rm="sheet" data-s="slides">Manage &#9662;</button></div><div id="mbThumbs" class="rm-thumbs"></div></div>' +
+          +  '<div class="mb-card" id="mbQs" data-rm="sheet" data-s="qs"><div class="mb-h"><span>' + ico.chat + 'Written Questions <i id="mbQn" class="mb-bad"></i></span><span class="mb-link">View All &rarr;</span></div><div id="mbQl"></div></div></div>';
+          +export const mbNav = () => '<nav class="mb-nav"><button class="on" data-rm="sheet-x">' + ico.home + '<span>Room</span></button><button data-rm="sheet" data-s="queue">' + ico.hand + '<span>Queue</span><i id="mbHandN" class="mb-bad"></i></button>' +
+          +  '<button data-rm="sheet" data-s="poll">' + ico.poll + '<span>Polls</span></button><button data-rm="sheet" data-s="res">' + ico.folder + '<span>Resources</span></button><button data-rm="sheet" data-s="more">' + ico.users + '<span>More</span></button></nav>' +
+          +  '<div class="mb-shade" data-rm="sheet-x"></div><button class="mb-xbtn" data-rm="sheet-x" aria-label="Close">&#10005; Close</button>' +
+          +  '<div class="mb-more"><button class="mb-m" data-rm="sheet" data-s="people">' + ico.users + 'Participants</button><button class="mb-m" data-rm="sheet" data-s="notes">' + ico.doc + 'Instructor notes</button><button class="mb-m" data-rm="back">' + ico.doc + 'Course overview</button><button class="mb-m" data-rm="acct">' + ico.gear + 'Settings</button><button class="mb-m red" data-rm="end">&#9632; End lecture for everyone</button></div>';
+          +export function paintMobile(d) {
+          +  const g = (i) => document.getElementById(i); if (!g("mbEngT")) return;
+          +  const ini = (x) => E(((x.profiles && x.profiles.full_name) || "S").trim().charAt(0).toUpperCase());
+          +  g("mbOnline").textContent = "Online: " + d.att.length;
+          +  g("mbStack").innerHTML = d.att.slice(0, 4).map((x) => '<span class="rm-av">' + ini(x) + "</span>").join("") + (d.att.length > 4 ? '<span class="dk-more">+' + (d.att.length - 4) + "</span>" : "");
+          +  const pct = d.enr ? Math.min(100, Math.round(d.att.length * 100 / d.enr)) + "%" : "–";
+          +  g("mbEngT").innerHTML = [["Attendees", d.att.length, ico.users], ["Questions", d.qs.length, ico.chat], ["Poll responses", d.pollN, ico.poll]].map((x) => '<div><i>' + x[2] + "</i><b>" + x[1] + "</b><span>" + x[0] + "</span></div>").join("") +
+          +    '<div class="mb-hand' + (d.hands.length ? " hot" : "") + '" data-rm="sheet" data-s="queue"><i>' + ico.hand + "</i><b>" + d.hands.length + "</b><span>Raised hands</span></div><div class=\"mb-pct\"><i>" + ico.pct + "</i><b>" + pct + "</b><span>Attendance</span></div>";
+          +  g("mbHandN").textContent = d.hands.length || ""; g("mbHandN").style.display = d.hands.length ? "inline-flex" : "none";
+          +  const open = d.qs.filter((x) => !x.answer);
+          +  g("mbQn").textContent = open.length || ""; g("mbQn").style.display = open.length ? "inline-flex" : "none";
+          +  g("mbQl").innerHTML = open.slice(0, 2).map((x) => '<div class="mb-q"><div><b>' + (x.anonymous ? "Anonymous" : E((x.profiles && x.profiles.full_name) || "Student")) + "</b><span>" + E(String(x.body).slice(0, 60)) + '</span></div><button class="mb-reply" data-rm="sheet" data-s="qs">Reply</button></div>').join("") || '<div class="mb-none">No new questions</div>';
+          +}
+          +const MB = '@media(max-width:999px){#app.rm-dk-on{position:fixed;inset:0;z-index:9100;max-width:none;margin:0;padding:0;overflow:hidden;background:radial-gradient(900px 500px at 70% -10%,#13307a 0,#0a1440 45%,#060b24 100%);color:#e8eeff}' +
+          +'#app.rm-dk-on .rm-top,#app.rm-dk-on .ca-left,#app.rm-dk-on .rm-stats,#app.rm-dk-on #rmEndBtn,#app.rm-dk-on .dk-side,#app.rm-dk-on .dk-me,#app.rm-dk-on .dk-end,#app.rm-dk-on .dk-title h2,#app.rm-dk-on .rm-stage .rm-ctl{display:none!important}' +
+          +'#app.rm-dk-on .dk{display:grid;height:100vh;height:100dvh;box-sizing:border-box;padding:8px 10px calc(0px + env(safe-area-inset-bottom));gap:8px;grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto auto;grid-template-columns:minmax(0,1fr)}' +
+          +'#app.rm-dk-on .rm-body.rm-ctl2,#app.rm-dk-on .ca-main,#app.rm-dk-on .ca-right{display:contents}#app.rm-dk-on .rm-card{display:none}' +
+          +'#app.rm-dk-on .mb-head{grid-row:1;display:flex;align-items:center;gap:8px;font-family:Georgia,serif;font-size:13px;letter-spacing:.07em;line-height:1.1}.mb-back{width:36px;height:36px;min-height:36px;border-radius:10px;background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.14)!important;color:#fff!important;font-size:22px;padding:0!important;box-shadow:none!important}.mb-head .dk-crest{width:34px;height:34px;font-size:13px}.mb-head .dk-av{width:34px;height:34px}' +
+          +'#app.rm-dk-on .dk-top{display:flex;grid-row:2;padding:6px 10px;margin:0;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(110,150,255,.2);gap:8px;align-items:center}#app.rm-dk-on .dk-titlebox{flex:1;min-width:0}#app.rm-dk-on .dk-title{display:flex}#app.rm-dk-on .dk-live{padding:2px 8px;font-size:13px;background:none;border:0}#app.rm-dk-on .dk-when{margin:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#app.rm-dk-on .dk-conn{padding:4px 10px;font-size:12px;border-radius:10px}#app.rm-dk-on .dk-conn svg{width:18px;height:18px}' +
+          +'#app.rm-dk-on .dk-bar{display:grid;grid-row:3;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:0;margin:0;background:none;border:0}#app.rm-dk-on .dk-t[data-rm="jump"]{display:none}#app.rm-dk-on .dk-t{min-height:42px;padding:0 4px;gap:5px;font-size:11.5px;justify-content:center;border-radius:11px}#app.rm-dk-on .dk-t svg{width:17px;height:17px;flex:none}' +
+          +'#app.rm-dk-on .ca-main>.rm-stage{grid-row:4;align-self:stretch;justify-self:center;width:100%;height:100%;min-height:120px;margin:0;border-radius:14px;border:1px solid rgba(110,150,255,.25);overflow:hidden;background:#04081c;position:relative;box-sizing:border-box;padding:0}#app.rm-dk-on .rm-stage .rm-vids{height:100%;grid-auto-flow:column;grid-auto-columns:1fr}#app.rm-dk-on .rm-stage .rm-vids video{height:100%;max-height:none;width:100%}#app.rm-dk-on .rm-stage .rm-slide{position:absolute;inset:0}#app.rm-dk-on .rm-stage .rm-slide img{height:100%;max-height:none;background:#04081c}#app.rm-dk-on .rm-stage.slideon .rm-vids{position:absolute;right:8px;bottom:8px;width:28%;height:auto;z-index:2}#app.rm-dk-on .rm-stage.slideon .rm-vids video{height:auto;border-radius:8px}' +
+          +'.mb-mid{grid-row:5;display:grid;grid-template-columns:1fr 1.25fr;gap:8px}.mb-card{background:rgba(255,255,255,.05);border:1px solid rgba(110,150,255,.2);border-radius:14px;padding:8px 10px;min-width:0;overflow:hidden}.mb-h{display:flex;align-items:center;justify-content:space-between;gap:6px;font-weight:700;font-size:13px}.mb-h>span:first-child{display:flex;align-items:center;gap:6px;min-width:0}.mb-h svg{width:16px;height:16px;color:#5b8dff;flex:none}' +
+          +'#mbPart .dk-stack{margin:6px 0 4px}#mbPart .rm-av,#mbPart .dk-more{width:30px;height:30px;font-size:12px}.mb-link{font-size:12px;color:#5b8dff;font-weight:600}.mb-eng{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:4px;text-align:center}.mb-eng>div{display:flex;flex-direction:column;align-items:center;min-width:0}.mb-eng i{display:block;height:16px;color:#7da2ff}.mb-eng i svg{width:15px;height:15px}.mb-eng b{font-size:17px;line-height:1.1;color:#fff}.mb-eng span{font-size:10px;color:#a9b8e8;white-space:nowrap}.mb-hand.hot b{color:#f1b500}.mb-hand i{color:#f1b500}.mb-pct i{color:#37d67a}' +
+          +'.mb-ann{grid-row:6;display:flex;align-items:center;gap:8px;padding:6px 8px}.mb-ic{color:#5b8dff;display:inline-flex}.mb-in{flex:1;min-width:0;min-height:38px;background:rgba(255,255,255,.07)!important;border:1px solid rgba(255,255,255,.12)!important;border-radius:10px;color:#fff!important;padding:0 10px;font-size:14px}.mb-send{min-height:38px;padding:0 16px;border-radius:10px;border:0!important;background:linear-gradient(180deg,#2d63f0,#2050d6)!important;color:#fff!important;font-weight:700;box-shadow:none!important}' +
+          +'.mb-low{grid-row:7;display:grid;grid-template-columns:1fr 1.15fr;gap:8px;min-height:0;max-height:112px;overflow:hidden}.mb-pill{background:rgba(255,255,255,.1)!important;border:1px solid rgba(255,255,255,.15)!important;color:#fff!important;border-radius:8px;font-size:11px;padding:2px 8px!important;min-height:0!important;box-shadow:none!important}#mbSlides .rm-thumbs{display:flex;flex-wrap:nowrap;overflow:hidden;width:100%;padding:6px 0 0;gap:6px}#mbSlides .rm-th{width:70px;height:44px}.mb-q{display:flex;align-items:center;gap:6px;margin-top:4px}.mb-q>div{flex:1;min-width:0;display:flex;flex-direction:column}.mb-q b{font-size:12px}.mb-q span{font-size:11px;color:#a9b8e8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mb-reply{min-height:26px!important;padding:0 10px!important;border-radius:8px;background:#2457e6!important;border:0!important;color:#fff!important;font-size:12px;box-shadow:none!important}.mb-none{font-size:12px;color:#a9b8e8;margin-top:8px}' +
+          +'.mb-bad{display:none;min-width:18px;height:18px;border-radius:9px;background:#e0303a;color:#fff;font-size:11px;font-style:normal;align-items:center;justify-content:center;padding:0 5px}' +
+          +'.mb-nav{grid-row:8;display:grid;grid-template-columns:repeat(5,1fr);margin:0 -10px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:rgba(5,10,32,.96);border-top:1px solid rgba(110,150,255,.2)}.mb-nav button{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:48px;background:none!important;border:0!important;color:#a9b8e8!important;font-size:11px;box-shadow:none!important;padding:0!important}.mb-nav button.on{color:#5b8dff!important}.mb-nav svg{width:22px;height:22px}.mb-nav .mb-bad{position:absolute;top:0;right:22%}' +
+          +'.mb-shade{display:none}.mb-xbtn{display:none}.mb-more{display:none}' +
+          +'#app[data-sheet] .mb-shade{display:block;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9300}#app[data-sheet] .mb-xbtn{display:block;position:fixed;right:12px;top:10px;z-index:9420;min-height:36px;padding:0 14px;border-radius:10px;background:#e0303a!important;border:0!important;color:#fff!important;font-weight:700;box-shadow:none!important}' +
+          +'#app[data-sheet="queue"] #rmQueueCard,#app[data-sheet="poll"] #rmPollCard,#app[data-sheet="res"] #rmShareCard,#app[data-sheet="qs"] #rmQCard,#app[data-sheet="slides"] #rmSlideCard,#app[data-sheet="people"] #rmPartCard,#app[data-sheet="notes"] #rmNotesCard{display:block!important;position:fixed;left:0;right:0;bottom:0;height:64dvh;overflow:auto;z-index:9400;border-radius:18px 18px 0 0;background:#0b1538!important;box-sizing:border-box;padding:16px}' +
+          +'#app[data-sheet="more"] .mb-more{display:grid;position:fixed;left:0;right:0;bottom:0;gap:8px;padding:16px 16px calc(16px + env(safe-area-inset-bottom));z-index:9400;border-radius:18px 18px 0 0;background:#0b1538}.mb-m{display:flex;align-items:center;gap:12px;min-height:50px;padding:0 14px;border-radius:12px;background:rgba(255,255,255,.07)!important;border:1px solid rgba(255,255,255,.12)!important;color:#fff!important;font-size:15px;text-align:left;box-shadow:none!important}.mb-m.red{background:linear-gradient(180deg,#e0303a,#b3202b)!important;border:0!important;font-weight:700;justify-content:center}' +
+          +'#app.rm-dk-on #rmErr{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:9500;max-width:92vw}}' +
+          +'@media(max-width:999px) and (max-height:740px){#app.rm-dk-on .dk{gap:5px;padding-top:5px}#app.rm-dk-on .mb-head{height:34px;font-size:11px}.mb-back{width:32px;height:32px;min-height:32px}#app.rm-dk-on .dk-top{padding:3px 10px}#app.rm-dk-on .dk-t{min-height:34px;font-size:11px}#app.rm-dk-on .ca-main>.rm-stage{min-height:0}.mb-link,.mb-eng span{display:none}.mb-eng i{height:14px}.mb-eng{gap:2px}#mbPart .rm-av,#mbPart .dk-more{width:26px;height:26px}.mb-mid .mb-card{padding:6px 8px}.mb-ann{padding:3px 6px}.mb-in,.mb-send{min-height:34px}.mb-low{max-height:62px}#mbThumbs,.mb-q{display:none!important}.mb-nav button{min-height:42px}.mb-nav{padding-top:3px}}' +
+          +'@media(min-width:1000px){.mb-head,.mb-mid,.mb-ann,.mb-low,.mb-nav,.mb-shade,.mb-xbtn,.mb-more{display:none!important}}';
+           export const CSS = '.rm-stage.slideon .rm-note{top:8px;bottom:auto}#app.rm-dk-on .dk-side,#app.rm-dk-on .dk-top,#app.rm-dk-on .dk-bar{display:none}' +
+           '@media(min-width:1000px){#app.rm-dk-on{position:fixed;inset:0;z-index:9100;max-width:none;margin:0;padding:0;overflow:hidden;background:radial-gradient(1200px 600px at 70% -10%,#13307a 0,#0a1440 45%,#060b24 100%);color:#e8eeff}' +
+           '#app.rm-dk-on .rm-top{display:none}#app.rm-dk-on .dk{display:grid;height:100%;grid-template-columns:212px minmax(0,1fr) 352px;grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"s t t" "s b b" "s m r";gap:0 16px;padding:0 16px 16px 0}' +
+          @@ -53,4 +99,4 @@ export const CSS = '.rm-stage.slideon .rm-note{top:8px;bottom:auto}#app.rm-dk-on
+           '.rm-thumbs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}.rm-th{position:relative;flex:none;width:92px;height:56px;border-radius:8px;overflow:hidden;border:2px solid transparent!important;padding:0!important;background:#000!important;cursor:pointer;box-shadow:none!important}.rm-th.on{border-color:#5b8dff!important}.rm-th img{width:100%;height:100%;object-fit:cover}.rm-th span{position:absolute;left:4px;bottom:3px;background:rgba(0,0,0,.65);border-radius:6px;padding:0 6px;font-size:11px;color:#fff}' +
+           '#app.rm-dk-on .rm-eng{grid-template-columns:repeat(3,1fr);gap:8px}#app.rm-dk-on .rm-pres{max-height:200px}.dk-stack{display:flex;margin:6px 0 8px}.dk-stack .rm-av{width:40px;height:40px;margin-right:-8px;border:2px solid #0a1440}.dk-more{width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.25);display:inline-flex;align-items:center;justify-content:center;margin-left:14px;font-size:13px;color:#c7d3f5}.dk-online{float:right;background:rgba(46,160,67,.25);border:1px solid rgba(60,200,100,.5);color:#6ee59a;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}' +
+           '#rmSlideCard label.rm-btn{background:rgba(255,255,255,.1);border:1px dashed rgba(255,255,255,.4);border-radius:12px;padding:10px 14px;min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center}#app.rm-dk-on #rmErr{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9200}}' +
+          -'@media(max-width:999px){.dk-stack,.dk-online,.rm-thumbs{display:none}}';
+          +MB;
+          diff --git a/features/classroom-slides.mjs b/features/classroom-slides.mjs
+          index 0322ab1..91a207f 100644
+          --- a/features/classroom-slides.mjs
+          +++ b/features/classroom-slides.mjs
+          @@ -71,17 +71,19 @@ export function paintInfo(ses) {
+             el.textContent = !n ? "No slides yet. Add pictures of your slides or notes." : ses.slide_index < 0 ? n + " slides ready. Press Next to show them to the class." : "Showing slide " + (ses.slide_index + 1) + " of " + n + ".";
+           }
+ 
+          -let thumbKey = "";
+          +const tk = {};
+           export async function paintThumbs(ses) {
+          -  const box = document.getElementById("rmThumbs"); if (!box) return;
+          -  const list = ses.slides || [], key = list.join("|") + "#" + ses.slide_index;
+          -  if (key === thumbKey) return; thumbKey = key;
+          -  box.querySelectorAll(".rm-th").forEach((b) => b.classList.toggle("on", Number(b.dataset.i) === ses.slide_index));
+          -  if (box.dataset.k === list.join("|")) return;
+          -  box.dataset.k = list.join("|"); box.innerHTML = "";
+          -  for (let i = 0; i < list.length; i++) {
+          -    const b = document.createElement("button"); b.className = "rm-th" + (i === ses.slide_index ? " on" : ""); b.dataset.rm = "sl-go"; b.dataset.i = i; b.innerHTML = "<img alt=''><span>" + (i + 1) + "</span>";
+          -    box.appendChild(b);
+          -    blobUrl(list[i]).then((u) => { b.querySelector("img").src = u; }).catch(() => {});
+          +  for (const id of ["rmThumbs", "mbThumbs"]) {
+          +    const box = document.getElementById(id); if (!box) continue;
+          +    const list = ses.slides || [], key = list.join("|") + "#" + ses.slide_index;
+          +    if (box.dataset.sk === key) continue; box.dataset.sk = key;
+          +    box.querySelectorAll(".rm-th").forEach((b) => b.classList.toggle("on", Number(b.dataset.i) === ses.slide_index));
+          +    if (box.dataset.k === list.join("|")) continue;
+          +    box.dataset.k = list.join("|"); box.innerHTML = "";
+          +    for (let i = 0; i < list.length; i++) {
+          +      const b = document.createElement("button"); b.className = "rm-th" + (i === ses.slide_index ? " on" : ""); b.dataset.rm = "sl-go"; b.dataset.i = i; b.innerHTML = "<img alt=''><span>" + (i + 1) + "</span>";
+          +      box.appendChild(b);
+          +      blobUrl(list[i]).then((u) => { b.querySelector("img").src = u; }).catch(() => {});
+          +    }
+             }
+           }
+          diff --git a/features/classroom.mjs b/features/classroom.mjs
+          index 9969f18..966e4fa 100644
+          --- a/features/classroom.mjs
+          +++ b/features/classroom.mjs
+          @@ -22,7 +22,7 @@ const friendly = (e) => {
+             if (/not live|not enrolled/i.test(m)) return "This lecture is not live, or you are not enrolled in its course.";
+             return m;
+           };
+          -function stop() { if (R.timer) { clearInterval(R.timer); R.timer = null; } MD.disconnect(); try { app().classList.remove("rm-wideapp", "rm-dk-on"); } catch (_) {} }
+          +function stop() { if (R.timer) { clearInterval(R.timer); R.timer = null; } MD.disconnect(); try { app().classList.remove("rm-wideapp", "rm-dk-on"); delete app().dataset.sheet; } catch (_) {} }
+           function go(scr, sid) { stop(); R.scr = scr; R.sid = sid || null; if (typeof render === "function") { view = "room"; render(); } }
+           function top(title, sub, back) {
+             return '<div class="rm-top">' + (back ? '<button class="rm-back" data-rm="back" aria-label="Back">&#8249;</button>' : "") + '<div style="flex:1;min-width:0"><h1>' + E(title) + "</h1>" + (sub ? '<div class="rm-sub">' + E(sub) + "</div>" : "") + "</div></div>";
+          @@ -123,9 +123,9 @@ async function lecturerHome() {
+           }
+ 
+           async function controlView() {
+          -  const a = app(); stop(); R.side = null; R.sideAt = 0; a.classList.add("rm-wideapp", "rm-dk-on");
+          +  const a = app(); stop(); R.side = null; R.sideAt = 0; a.classList.add("rm-wideapp", "rm-dk-on"); delete a.dataset.sheet;
+             const meName = (typeof PROF !== "undefined" && PROF && (PROF.full_name || PROF.name)) || "Lecturer", meAv = (typeof S !== "undefined" && S && S.avatar) || "";
+          -  a.innerHTML = '<div class="dk">' + DK.side() + DK.top(meName, meAv) + DK.bar() + top("Control room", "", true) + '<div class="rm-body rm-ctl2"><div id="rmErr" class="rm-err"></div>' +
+          +  a.innerHTML = '<div class="dk">' + DK.mbHead(meAv, meName) + DK.side() + DK.top(meName, meAv) + DK.bar() + top("Control room", "", true) + '<div class="rm-body rm-ctl2"><div id="rmErr" class="rm-err"></div>' +
+               '<div class="ca-main">' + MD.stageHtml(true).replace('<div class="rm-vids">', SL.slideHtml(true) + '<div class="rm-vids">') + '<div id="rmStats" class="rm-stats"></div>' +
+               SL.panelHtml() + '<div class="rm-card" id="rmQueueCard"><b>Speaking queue</b><div id="rmQueue" class="rm-muted">Loading…</div></div>' +
+               '<div class="rm-card" id="rmQCard"><b>Written questions</b><div id="rmQs" class="rm-muted"></div></div>' +
+          @@ -133,12 +133,12 @@ async function controlView() {
+               '<div class="rm-card" id="rmShareCard"><b>Share with the class</b><textarea class="rm-in" id="rmAnn" rows="2" maxlength="1000" placeholder="Announcement"></textarea><button class="rm-btn" data-rm="announce">Post announcement</button><input class="rm-in" id="rmMt" placeholder="Material title" style="margin-top:10px"><input class="rm-in" id="rmMu" placeholder="https:// link" inputmode="url"><button class="rm-btn" data-rm="material">Share link</button></div>' +
+               '<div class="rm-card" id="rmResCard"><b>Resources shared</b><div id="rmRes" class="rm-muted">None yet.</div></div>' +
+               '<button class="rm-btn danger" id="rmEndBtn" data-rm="end" style="width:100%">End lecture for everyone</button></div>' +
+          -    '<div class="ca-right"><div class="rm-card"><b>Participants <span id="dkOnline" class="dk-online"></span> <span id="rmAttN" class="rm-sub"></span></b><div id="dkStack" class="dk-stack"></div><div id="rmAtt" class="rm-pres"></div></div>' +
+          +    '<div class="ca-right"><div class="rm-card" id="rmPartCard"><b>Participants <span id="dkOnline" class="dk-online"></span> <span id="rmAttN" class="rm-sub"></span></b><div id="dkStack" class="dk-stack"></div><div id="rmAtt" class="rm-pres"></div></div>' +
+               '<div class="rm-card"><b>Engagement</b><div id="rmEng" class="rm-eng"></div></div>' +
+          -    '<div class="rm-card"><b>Instructor notes</b><textarea class="rm-in" id="rmNotes" rows="5" placeholder="Private notes for this lecture. Saved on this device only."></textarea></div></div>' +
+          +    '<div class="rm-card" id="rmNotesCard"><b>Instructor notes</b><textarea class="rm-in" id="rmNotes" rows="5" placeholder="Private notes for this lecture. Saved on this device only."></textarea></div></div>' +
+               '<div class="ca-left"><div class="rm-card"><b id="rmLTitle">Lecture</b><div id="rmLInfo" class="rm-sub"></div></div>' +
+               '<div class="rm-card"><b>Quick actions</b><button class="rm-btn" data-rm="jump" data-t="rmPollNew">Launch poll</button><button class="rm-btn ghost" data-rm="jump" data-t="rmShareCard">Share document</button></div>' +
+          -    '<div class="rm-card"><b>Course lectures</b><div id="rmCL" class="rm-muted"></div></div></div></div></div>';
+          +    '<div class="rm-card"><b>Course lectures</b><div id="rmCL" class="rm-muted"></div></div></div></div>' + DK.mbMid() + DK.mbAnn() + DK.mbLow() + DK.mbNav() + '</div>';
+             try { const nt = q("#rmNotes"); nt.value = localStorage.getItem("fa_notes_" + R.sid) || ""; nt.addEventListener("input", () => { try { localStorage.setItem("fa_notes_" + R.sid, nt.value); } catch (_) {} }); } catch (_) {}
+             await refreshControl(); R.timer = setInterval(() => { if (view !== "room" || R.scr !== "control") return stop(); refreshControl(); }, 3500);
+           }
+          @@ -189,6 +189,7 @@ async function refreshControl() {
+               }
+               q("#rmPolls").innerHTML = ph;
+               q("#rmEng").innerHTML = [["Attendees", att.length], ["Questions", qs.length], ["Poll responses", polls.length ? pollN : 0], ["Raised hands", hands.length], ["Speaking now", perms.length], ["Attendance", sd.enr ? Math.min(100, Math.round(att.length * 100 / sd.enr)) + "%" : "–"]].map((x) => '<div class="rm-stat"><b>' + x[1] + "</b><span>" + x[0] + "</span></div>").join("");
+          +    DK.paintMobile({ att, hands, qs, perms, enr: sd.enr, pollN: polls.length ? pollN : 0 });
+             } catch (e) { err(friendly(e)); }
+           }
+ 
+          @@ -199,6 +200,9 @@ async function act(btn) {
+               if (a === "back") { if (R.scr === "home") { view = "home"; render(); } else go("home"); }
+               else if (a === "jump") { const t = document.getElementById(btn.dataset.t); if (t) { if (t.tagName === "DETAILS") t.open = true; t.scrollIntoView({ behavior: "smooth", block: "center" }); } }
+               else if (a === "noop") { /* current page */ }
+          +    else if (a === "sheet") { app().dataset.sheet = btn.dataset.s; }
+          +    else if (a === "sheet-x") { delete app().dataset.sheet; }
+          +    else if (a === "mb-announce") { const iv = q("#mbAnnIn"); if (iv && iv.value.trim()) { q("#rmAnn").value = iv.value; iv.value = ""; q('[data-rm="announce"]').click(); } }
+               else if (a === "acct") { view = "acct"; render(); }
+               else if (a === "fs") { const st = q("#rmStage"); if (document.fullscreenElement) document.exitFullscreen(); else if (st && st.requestFullscreen) st.requestFullscreen(); }
+               else if (a === "sl-go") { await SL.go(R.sid, Number(btn.dataset.i)); await refreshControl(); }
+          diff --git a/sw.js b/sw.js
+          index c69dd57..0a70416 100644
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,4 +1,4 @@
+          -const V="fa-v77",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/avatar.mjs","/features/classroom.mjs","/features/classroom-media.mjs","/features/classroom-slides.mjs","/features/classroom-desk.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+          +const V="fa-v78",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/avatar.mjs","/features/classroom.mjs","/features/classroom-media.mjs","/features/classroom-slides.mjs","/features/classroom-desk.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+           self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
+           self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&k!==AUD).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+           async function ranged(req,res){const h=req.headers.get("range");if(!h)return res;const b=await res.arrayBuffer(),m=/bytes=(\d+)-(\d*)/.exec(h);if(!m)return res;const s=+m[1],e=m[2]?Math.min(+m[2],b.byteLength-1):b.byteLength-1;
+          UI1_PATCH_EOF
+          git apply --check /tmp/ui1.patch
+          git apply --index /tmp/ui1.patch
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | wc -l)" -eq 4
+          cp features/ui-shell.mjs /tmp/x.mjs; node --check /tmp/x.mjs
+          cp features/ai-tools.mjs /tmp/x.mjs; node --check /tmp/x.mjs; node --check features/ai-classroom.js
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-tutor-live.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node scripts/check-french-intelligence-core.mjs
+          node scripts/check-golden-v4.mjs
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
+          npx playwright install --with-deps chromium
+
+      - name: Generate isolated test runtime configuration
+        env:
+          FA_SUPABASE_URL: https://ci-placeholder.supabase.co
+          FA_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+        run: node scripts/build-runtime-config.mjs
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173 BASE_URL=http://127.0.0.1:4173
+          for s in check-ai-tools.browser check-ui-shell.browser check-tutor-live-engine.browser check-tutor-live.browser check-live-voice-browser check-app-hub.browser check-tutor-retry-browser check-dictionary-stage-a.browser check-french-intelligence.browser check-french-intelligence.ui-parity check-tutor-renderer check-dictionary-practice.browser check-dictionary-phrases.browser check-dictionary-pronunciation.browser check-dictionary-e1.browser check-dictionary-builtin-french.browser; do
+            echo "== $s"; node scripts/$s.mjs
+          done
+
+      - name: Commit and push to the same preview branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Phone lecturer control room on a single screen'
+          git push origin HEAD:refs/heads/feat/academie-gemini-live
