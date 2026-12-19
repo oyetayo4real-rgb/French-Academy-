@@ -22,7 +22,7 @@ const friendly = (e) => {
   if (/not live|not enrolled/i.test(m)) return "This lecture is not live, or you are not enrolled in its course.";
   return m;
 };
-function stop() { if (R.timer) { clearInterval(R.timer); R.timer = null; } MD.disconnect(); try { app().classList.remove("rm-wideapp", "rm-dk-on"); } catch (_) {} }
+function stop() { if (R.timer) { clearInterval(R.timer); R.timer = null; } MD.disconnect(); try { app().classList.remove("rm-wideapp", "rm-dk-on"); delete app().dataset.sheet; } catch (_) {} }
 function go(scr, sid) { stop(); R.scr = scr; R.sid = sid || null; if (typeof render === "function") { view = "room"; render(); } }
 function top(title, sub, back) {
   return '<div class="rm-top">' + (back ? '<button class="rm-back" data-rm="back" aria-label="Back">&#8249;</button>' : "") + '<div style="flex:1;min-width:0"><h1>' + E(title) + "</h1>" + (sub ? '<div class="rm-sub">' + E(sub) + "</div>" : "") + "</div></div>";
@@ -123,9 +123,9 @@ async function lecturerHome() {
 }
 
 async function controlView() {
-  const a = app(); stop(); R.side = null; R.sideAt = 0; a.classList.add("rm-wideapp", "rm-dk-on");
+  const a = app(); stop(); R.side = null; R.sideAt = 0; a.classList.add("rm-wideapp", "rm-dk-on"); delete a.dataset.sheet;
   const meName = (typeof PROF !== "undefined" && PROF && (PROF.full_name || PROF.name)) || "Lecturer", meAv = (typeof S !== "undefined" && S && S.avatar) || "";
-  a.innerHTML = '<div class="dk">' + DK.side() + DK.top(meName, meAv) + DK.bar() + top("Control room", "", true) + '<div class="rm-body rm-ctl2"><div id="rmErr" class="rm-err"></div>' +
+  a.innerHTML = '<div class="dk">' + DK.mbHead(meAv, meName) + DK.side() + DK.top(meName, meAv) + DK.bar() + top("Control room", "", true) + '<div class="rm-body rm-ctl2"><div id="rmErr" class="rm-err"></div>' +
     '<div class="ca-main">' + MD.stageHtml(true).replace('<div class="rm-vids">', SL.slideHtml(true) + '<div class="rm-vids">') + '<div id="rmStats" class="rm-stats"></div>' +
     SL.panelHtml() + '<div class="rm-card" id="rmQueueCard"><b>Speaking queue</b><div id="rmQueue" class="rm-muted">Loading…</div></div>' +
     '<div class="rm-card" id="rmQCard"><b>Written questions</b><div id="rmQs" class="rm-muted"></div></div>' +
@@ -133,12 +133,12 @@ async function controlView() {
     '<div class="rm-card" id="rmShareCard"><b>Share with the class</b><textarea class="rm-in" id="rmAnn" rows="2" maxlength="1000" placeholder="Announcement"></textarea><button class="rm-btn" data-rm="announce">Post announcement</button><input class="rm-in" id="rmMt" placeholder="Material title" style="margin-top:10px"><input class="rm-in" id="rmMu" placeholder="https:// link" inputmode="url"><button class="rm-btn" data-rm="material">Share link</button></div>' +
     '<div class="rm-card" id="rmResCard"><b>Resources shared</b><div id="rmRes" class="rm-muted">None yet.</div></div>' +
     '<button class="rm-btn danger" id="rmEndBtn" data-rm="end" style="width:100%">End lecture for everyone</button></div>' +
-    '<div class="ca-right"><div class="rm-card"><b>Participants <span id="dkOnline" class="dk-online"></span> <span id="rmAttN" class="rm-sub"></span></b><div id="dkStack" class="dk-stack"></div><div id="rmAtt" class="rm-pres"></div></div>' +
+    '<div class="ca-right"><div class="rm-card" id="rmPartCard"><b>Participants <span id="dkOnline" class="dk-online"></span> <span id="rmAttN" class="rm-sub"></span></b><div id="dkStack" class="dk-stack"></div><div id="rmAtt" class="rm-pres"></div></div>' +
     '<div class="rm-card"><b>Engagement</b><div id="rmEng" class="rm-eng"></div></div>' +
-    '<div class="rm-card"><b>Instructor notes</b><textarea class="rm-in" id="rmNotes" rows="5" placeholder="Private notes for this lecture. Saved on this device only."></textarea></div></div>' +
+    '<div class="rm-card" id="rmNotesCard"><b>Instructor notes</b><textarea class="rm-in" id="rmNotes" rows="5" placeholder="Private notes for this lecture. Saved on this device only."></textarea></div></div>' +
     '<div class="ca-left"><div class="rm-card"><b id="rmLTitle">Lecture</b><div id="rmLInfo" class="rm-sub"></div></div>' +
     '<div class="rm-card"><b>Quick actions</b><button class="rm-btn" data-rm="jump" data-t="rmPollNew">Launch poll</button><button class="rm-btn ghost" data-rm="jump" data-t="rmShareCard">Share document</button></div>' +
-    '<div class="rm-card"><b>Course lectures</b><div id="rmCL" class="rm-muted"></div></div></div></div></div>';
+    '<div class="rm-card"><b>Course lectures</b><div id="rmCL" class="rm-muted"></div></div></div></div>' + DK.mbMid() + DK.mbAnn() + DK.mbLow() + DK.mbNav() + '</div>';
   try { const nt = q("#rmNotes"); nt.value = localStorage.getItem("fa_notes_" + R.sid) || ""; nt.addEventListener("input", () => { try { localStorage.setItem("fa_notes_" + R.sid, nt.value); } catch (_) {} }); } catch (_) {}
   await refreshControl(); R.timer = setInterval(() => { if (view !== "room" || R.scr !== "control") return stop(); refreshControl(); }, 3500);
 }
@@ -189,6 +189,7 @@ async function refreshControl() {
     }
     q("#rmPolls").innerHTML = ph;
     q("#rmEng").innerHTML = [["Attendees", att.length], ["Questions", qs.length], ["Poll responses", polls.length ? pollN : 0], ["Raised hands", hands.length], ["Speaking now", perms.length], ["Attendance", sd.enr ? Math.min(100, Math.round(att.length * 100 / sd.enr)) + "%" : "–"]].map((x) => '<div class="rm-stat"><b>' + x[1] + "</b><span>" + x[0] + "</span></div>").join("");
+    DK.paintMobile({ att, hands, qs, perms, enr: sd.enr, pollN: polls.length ? pollN : 0 });
   } catch (e) { err(friendly(e)); }
 }
 
@@ -199,6 +200,9 @@ async function act(btn) {
     if (a === "back") { if (R.scr === "home") { view = "home"; render(); } else go("home"); }
     else if (a === "jump") { const t = document.getElementById(btn.dataset.t); if (t) { if (t.tagName === "DETAILS") t.open = true; t.scrollIntoView({ behavior: "smooth", block: "center" }); } }
     else if (a === "noop") { /* current page */ }
+    else if (a === "sheet") { app().dataset.sheet = btn.dataset.s; }
+    else if (a === "sheet-x") { delete app().dataset.sheet; }
+    else if (a === "mb-announce") { const iv = q("#mbAnnIn"); if (iv && iv.value.trim()) { q("#rmAnn").value = iv.value; iv.value = ""; q('[data-rm="announce"]').click(); } }
     else if (a === "acct") { view = "acct"; render(); }
     else if (a === "fs") { const st = q("#rmStage"); if (document.fullscreenElement) document.exitFullscreen(); else if (st && st.requestFullscreen) st.requestFullscreen(); }
     else if (a === "sl-go") { await SL.go(R.sid, Number(btn.dataset.i)); await refreshControl(); }

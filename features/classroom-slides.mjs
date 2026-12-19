@@ -71,17 +71,19 @@ export function paintInfo(ses) {
   el.textContent = !n ? "No slides yet. Add pictures of your slides or notes." : ses.slide_index < 0 ? n + " slides ready. Press Next to show them to the class." : "Showing slide " + (ses.slide_index + 1) + " of " + n + ".";
 }
 
-let thumbKey = "";
+const tk = {};
 export async function paintThumbs(ses) {
-  const box = document.getElementById("rmThumbs"); if (!box) return;
-  const list = ses.slides || [], key = list.join("|") + "#" + ses.slide_index;
-  if (key === thumbKey) return; thumbKey = key;
-  box.querySelectorAll(".rm-th").forEach((b) => b.classList.toggle("on", Number(b.dataset.i) === ses.slide_index));
-  if (box.dataset.k === list.join("|")) return;
-  box.dataset.k = list.join("|"); box.innerHTML = "";
-  for (let i = 0; i < list.length; i++) {
-    const b = document.createElement("button"); b.className = "rm-th" + (i === ses.slide_index ? " on" : ""); b.dataset.rm = "sl-go"; b.dataset.i = i; b.innerHTML = "<img alt=''><span>" + (i + 1) + "</span>";
-    box.appendChild(b);
-    blobUrl(list[i]).then((u) => { b.querySelector("img").src = u; }).catch(() => {});
+  for (const id of ["rmThumbs", "mbThumbs"]) {
+    const box = document.getElementById(id); if (!box) continue;
+    const list = ses.slides || [], key = list.join("|") + "#" + ses.slide_index;
+    if (box.dataset.sk === key) continue; box.dataset.sk = key;
+    box.querySelectorAll(".rm-th").forEach((b) => b.classList.toggle("on", Number(b.dataset.i) === ses.slide_index));
+    if (box.dataset.k === list.join("|")) continue;
+    box.dataset.k = list.join("|"); box.innerHTML = "";
+    for (let i = 0; i < list.length; i++) {
+      const b = document.createElement("button"); b.className = "rm-th" + (i === ses.slide_index ? " on" : ""); b.dataset.rm = "sl-go"; b.dataset.i = i; b.innerHTML = "<img alt=''><span>" + (i + 1) + "</span>";
+      box.appendChild(b);
+      blobUrl(list[i]).then((u) => { b.querySelector("img").src = u; }).catch(() => {});
+    }
   }
 }
