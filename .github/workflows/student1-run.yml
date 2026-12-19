@@ -1,0 +1,168 @@
+name: Student phone classroom on one screen
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/student1-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restyle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/academie-gemini-live
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = "4fd90d698c2a944b952fe57e52c8ff261ec9ac08" || echo "NOTE: the branch has moved on since this change was prepared"
+          cat > /tmp/ui1.patch <<'UI1_PATCH_EOF'
+          diff --git a/features/classroom-desk.mjs b/features/classroom-desk.mjs
+          index 7d34e4d..d12e94e 100644
+          --- a/features/classroom-desk.mjs
+          +++ b/features/classroom-desk.mjs
+          @@ -100,3 +100,19 @@ export const CSS = '.rm-stage.slideon .rm-note{top:8px;bottom:auto}#app.rm-dk-on
+           '#app.rm-dk-on .rm-eng{grid-template-columns:repeat(3,1fr);gap:8px}#app.rm-dk-on .rm-pres{max-height:200px}.dk-stack{display:flex;margin:6px 0 8px}.dk-stack .rm-av{width:40px;height:40px;margin-right:-8px;border:2px solid #0a1440}.dk-more{width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.25);display:inline-flex;align-items:center;justify-content:center;margin-left:14px;font-size:13px;color:#c7d3f5}.dk-online{float:right;background:rgba(46,160,67,.25);border:1px solid rgba(60,200,100,.5);color:#6ee59a;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}' +
+           '#rmSlideCard label.rm-btn{background:rgba(255,255,255,.1);border:1px dashed rgba(255,255,255,.4);border-radius:12px;padding:10px 14px;min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center}#app.rm-dk-on #rmErr{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9200}}' +
+           MB;
+          +
+          +export const stNav = () => '<nav class="mb-nav st-nav"><button class="on" data-rm="sheet-x">' + ico.home + '<span>Room</span></button><button data-rm="sheet" data-s="ask">' + ico.chat + '<span>Ask</span></button>' +
+          +  '<button data-rm="sheet" data-s="qs">' + ico.doc + '<span>Questions</span></button><button data-rm="sheet" data-s="poll">' + ico.poll + '<span>Poll</span><i id="stPollN" class="mb-bad"></i></button><button data-rm="sheet" data-s="res">' + ico.folder + '<span>Files</span></button></nav>' +
+          +  '<div class="mb-shade" data-rm="sheet-x"></div><button class="mb-xbtn" data-rm="sheet-x" aria-label="Close">&#10005; Close</button>';
+          +export const ST = '@media(max-width:999px){#app.rm-st-on{position:fixed;inset:0;z-index:9100;max-width:none;margin:0;padding:0;overflow:hidden;background:radial-gradient(900px 500px at 70% -10%,#13307a 0,#0a1440 45%,#060b24 100%);color:#e8eeff}' +
+          +'#app.rm-st-on .st{display:grid;height:100vh;height:100dvh;box-sizing:border-box;padding:8px 10px 0;gap:8px;grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-columns:minmax(0,1fr)}' +
+          +'#app.rm-st-on .rm-body{display:contents}#app.rm-st-on .rm-top{grid-row:1;display:flex;align-items:center;gap:10px;padding:6px 10px;margin:0;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(110,150,255,.2);color:#fff}#app.rm-st-on .rm-top h1{font-size:16px;margin:0;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+          +'#app.rm-st-on .rm-back{width:36px;height:36px;min-height:36px;border-radius:10px;background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.14)!important;color:#fff!important;font-size:22px;padding:0!important}' +
+          +'#app.rm-st-on .rm-body>.rm-stage{grid-row:2;width:100%;height:100%;min-height:90px;margin:0;border-radius:14px;border:1px solid rgba(110,150,255,.25);overflow:hidden;background:#04081c;position:relative;box-sizing:border-box;padding:0}#app.rm-st-on .rm-stage .rm-vids{height:100%}#app.rm-st-on .rm-stage .rm-ctl{display:none!important}' +
+          +'#app.rm-st-on #rmHand{grid-row:3;margin:0;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(110,150,255,.2);color:#e8eeff}#app.rm-st-on #rmHand .rm-sub{color:#a9b8e8;font-size:12px}#app.rm-st-on #rmHand .rm-btn{min-height:42px;border-radius:11px;background:linear-gradient(180deg,#2d63f0,#2050d6)!important;color:#fff!important;border:0!important;white-space:nowrap}#app.rm-st-on #rmHand .rm-btn.ghost{background:rgba(255,255,255,.1)!important;border:1px solid rgba(255,255,255,.2)!important}' +
+          +'#app.rm-st-on .st-nav{grid-row:4}' +
+          +'#app.rm-st-on #rmAskCard,#app.rm-st-on #rmQs,#app.rm-st-on #rmPoll,#app.rm-st-on #rmMat{display:none}' +
+          +'#app.rm-st-on[data-sheet="ask"] #rmAskCard,#app.rm-st-on[data-sheet="qs"] #rmQs,#app.rm-st-on[data-sheet="poll"] #rmPoll,#app.rm-st-on[data-sheet="res"] #rmMat{display:block;position:fixed;left:0;right:0;bottom:0;height:64dvh;overflow:auto;z-index:9400;box-sizing:border-box;border-radius:18px 18px 0 0;background:#0b1538;border:1px solid rgba(110,150,255,.3);padding:56px 16px 24px;color:#e8eeff;margin:0}' +
+          +'#app.rm-st-on .rm-card{background:rgba(255,255,255,.05);border:1px solid rgba(110,150,255,.18);color:#e8eeff}#app.rm-st-on #rmAskCard .rm-in{width:100%;box-sizing:border-box;background:rgba(255,255,255,.07);color:#fff;border:1px solid rgba(255,255,255,.15);border-radius:10px;padding:10px}#app.rm-st-on .rm-opt{display:block;width:100%;margin:6px 0;min-height:44px;border-radius:11px;background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.18)!important;color:#fff!important}#app.rm-st-on a{color:#7da2ff}' +
+          +'#app.rm-st-on #rmErr{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:9500;max-width:92vw}}' +
+          +'@media(min-width:1000px){.st-nav{display:none!important}}';
+          diff --git a/features/classroom.mjs b/features/classroom.mjs
+          index 966e4fa..74e934a 100644
+          --- a/features/classroom.mjs
+          +++ b/features/classroom.mjs
+          @@ -22,7 +22,7 @@ const friendly = (e) => {
+             if (/not live|not enrolled/i.test(m)) return "This lecture is not live, or you are not enrolled in its course.";
+             return m;
+           };
+          -function stop() { if (R.timer) { clearInterval(R.timer); R.timer = null; } MD.disconnect(); try { app().classList.remove("rm-wideapp", "rm-dk-on"); delete app().dataset.sheet; } catch (_) {} }
+          +function stop() { if (R.timer) { clearInterval(R.timer); R.timer = null; } MD.disconnect(); try { app().classList.remove("rm-wideapp", "rm-dk-on", "rm-st-on"); delete app().dataset.sheet; } catch (_) {} }
+           function go(scr, sid) { stop(); R.scr = scr; R.sid = sid || null; if (typeof render === "function") { view = "room"; render(); } }
+           function top(title, sub, back) {
+             return '<div class="rm-top">' + (back ? '<button class="rm-back" data-rm="back" aria-label="Back">&#8249;</button>' : "") + '<div style="flex:1;min-width:0"><h1>' + E(title) + "</h1>" + (sub ? '<div class="rm-sub">' + E(sub) + "</div>" : "") + "</div></div>";
+          @@ -58,12 +58,12 @@ async function studentHome() {
+           }
+ 
+           async function lectureView() {
+          -  const a = app(); stop();
+          -  a.innerHTML = top("Lecture", "", true) + '<div class="rm-body"><div id="rmErr" class="rm-err"></div>' +
+          +  const a = app(); stop(); a.classList.add("rm-st-on");
+          +  a.innerHTML = '<div class="st">' + top("Lecture", "", true) + '<div class="rm-body"><div id="rmErr" class="rm-err"></div>' +
+               MD.stageHtml(false).replace('<div class="rm-vids">', SL.slideHtml(false) + '<div class="rm-vids">') +
+               '<div id="rmHand" class="rm-card"></div><div id="rmPoll"></div>' +
+          -    '<div class="rm-card"><b>Ask a question</b><textarea class="rm-in" id="rmQtext" rows="2" maxlength="500" placeholder="Type your question"></textarea><label class="rm-chk"><input type="checkbox" id="rmAnon"> Ask anonymously</label><button class="rm-btn" data-rm="ask">Send question</button></div>' +
+          -    '<div id="rmQs"></div><div id="rmMat"></div></div>';
+          +    '<div class="rm-card" id="rmAskCard"><b>Ask a question</b><textarea class="rm-in" id="rmQtext" rows="2" maxlength="500" placeholder="Type your question"></textarea><label class="rm-chk"><input type="checkbox" id="rmAnon"> Ask anonymously</label><button class="rm-btn" data-rm="ask">Send question</button></div>' +
+          +    '<div id="rmQs"></div><div id="rmMat"></div></div>' + DK.stNav() + '</div>';
+             try { await rpc("join_class_session", { p_id: R.sid }); } catch (e) { err(friendly(e)); }
+             await refreshLecture(); R.timer = setInterval(() => { if (view !== "room" || R.scr !== "lecture") return stop(); refreshLecture(); }, 3500);
+           }
+          @@ -92,6 +92,7 @@ async function refreshLecture() {
+                 const p = polls[0], mine = await api("/rest/v1/poll_responses?poll_id=eq." + p.id + "&student_id=eq." + me() + "&select=choice");
+                 pl.innerHTML = '<div class="rm-card"><b>Poll</b><div style="margin:6px 0">' + E(p.question) + "</div>" + (mine.length ? '<div class="rm-sub">Thanks, your answer was sent.</div>' : p.options.map((o, i) => '<button class="rm-opt" data-rm="vote" data-poll="' + E(p.id) + '" data-i="' + i + '">' + E(o) + "</button>").join("")) + "</div>";
+               } else pl.innerHTML = "";
+          +    { const pb = q("#stPollN"); if (pb) { pb.style.display = polls.length ? "inline-flex" : "none"; pb.textContent = polls.length ? "1" : ""; } }
+               q("#rmMat").innerHTML = mats.length ? '<h2 class="rm-h2">Materials</h2>' + mats.map((m) => '<div class="rm-card"><a href="' + E(m.url) + '" target="_blank" rel="noopener">' + E(m.title) + "</a></div>").join("") : "";
+             } catch (e) { err(friendly(e)); }
+           }
+          @@ -247,7 +248,7 @@ async function act(btn) {
+             } catch (e) { err(friendly(e)); } finally { R.busy = false; }
+           }
+ 
+          -const CSS = DK.CSS + '.rm-sctl{position:absolute;left:10px;bottom:10px;display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.6);border-radius:10px;padding:2px 8px;color:#fff;z-index:3}.rm-sctl .rm-pg{position:static;background:none;padding:0}.rm-sb{min-height:36px;min-width:36px;border-radius:10px;background:rgba(0,0,0,.6)!important;border:0!important;color:#fff!important;font-size:20px;padding:0 8px!important;box-shadow:none!important;cursor:pointer}.rm-sctl .rm-sb{background:none!important}.rm-fs{position:absolute;right:10px;bottom:10px;z-index:3}.rm-stage.slideon{padding:0;background:#000;display:block}.rm-slide{position:relative;background:#000}.rm-slide img{width:100%;max-height:62vh;object-fit:contain;display:block;background:#fff}.rm-pg{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.6);color:#fff;border-radius:8px;padding:2px 8px;font-size:12px}.rm-stage.slideon .rm-vids{position:absolute;right:8px;bottom:8px;width:32%;z-index:2}.rm-stage.slideon .rm-vids video{max-height:20vh;border-radius:10px}.rm-ctl2row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}#app.rm-wideapp{max-width:1500px}.rm-stats>*,.rm-ctl2>*,.ca-main>*{min-width:0}.rm-stat{min-width:0;overflow:hidden}.rm-body.rm-ctl2{display:flex;flex-direction:column;gap:10px}.ca-main,.ca-right,.ca-left{display:grid;gap:10px;align-content:start}.ca-right{order:2}.ca-left{order:3}.ca-main{order:1}.rm-av{width:30px;height:30px;border-radius:50%;background:#2457e6;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;flex:none}.rm-badge{font-size:11px;font-weight:700;border-radius:999px;padding:3px 9px;background:rgba(255,255,255,.12);color:#c9d5f5;white-space:nowrap}.rm-badge.hd{background:#f1b500;color:#2b2100}.rm-badge.sp{background:#2ea043;color:#fff}.rm-pres,.rm-eng{display:grid;gap:8px;max-height:46vh;overflow:auto}.rm-eng{grid-template-columns:1fr 1fr;max-height:none}.rm-row{min-width:0}@media(min-width:1000px){.rm-body.rm-ctl2{display:grid;grid-template-columns:230px minmax(0,1fr) 310px;grid-template-areas:"err err err" "l m r";align-items:start}.rm-ctl2 .rm-err{grid-area:err}.ca-left{grid-area:l;order:0}.ca-main{grid-area:m;order:0}.ca-right{grid-area:r;order:0}.rm-ctl2 .rm-stage{min-height:46vh}.rm-ctl2 .rm-stats{display:none}.rm-ctl2 .rm-vids video{max-height:58vh}}.rm-stage{position:relative;flex-direction:column;gap:8px}.rm-stage.live{padding:0;overflow:hidden;background:#000;display:block}.rm-vids{display:grid;gap:4px;width:100%}.rm-vids video{width:100%;max-height:62vh;background:#000;object-fit:contain}.rm-note{font-size:14px;color:#c9d5f5;padding:6px 10px}.rm-stage.live .rm-note{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.55);border-radius:8px;padding:4px 8px;font-size:12px}.rm-ctl{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:8px}.rm-stage.live .rm-ctl{position:absolute;right:6px;top:6px;padding:0}.rm-md{min-height:44px;padding:0 14px;border-radius:12px;background:rgba(255,255,255,.14)!important;border:1px solid rgba(255,255,255,.3)!important;color:#fff!important;box-shadow:none!important;font-weight:700}.rm-md.on{background:#2457e6!important}.rm-top{display:flex;align-items:center;gap:10px;margin:6px 0 12px}.rm-top h1{margin:0;font:700 22px Georgia,serif}.rm-back{width:44px;height:44px;min-height:44px;border-radius:14px;padding:0;font-size:26px;background:var(--glass,rgba(255,255,255,.08))!important;color:var(--tx,#fff)!important;border:1px solid var(--glass-bd,rgba(255,255,255,.16))!important;box-shadow:none!important}.rm-body{display:grid;gap:10px;padding-bottom:120px}.rm-card{border-radius:16px;padding:12px 14px;background:var(--glass,rgba(255,255,255,.07));border:1px solid var(--glass-bd,rgba(255,255,255,.14));display:grid;gap:8px}.rm-hero{border-radius:20px;padding:16px;background:linear-gradient(135deg,rgba(36,87,230,.75),rgba(90,63,208,.5));border:1px solid rgba(255,255,255,.2);display:grid;gap:10px;color:#fff}.rm-live,.rm-livetag{font-size:12px;font-weight:700;letter-spacing:.08em;color:#ffb3b3}.rm-title{font:700 19px Georgia,serif}.rm-sub{font-size:12px;color:var(--mu,#a9b8e0)}.rm-muted{color:var(--mu,#a9b8e0);font-size:14px}.rm-h2{margin:6px 0 0;font-size:15px;color:var(--mu,#a9b8e0);font-weight:600}.rm-row{display:flex;gap:8px;align-items:center}.rm-in{width:100%;box-sizing:border-box;min-height:46px;border-radius:12px;border:1px solid var(--glass-bd,rgba(255,255,255,.18));background:rgba(255,255,255,.08);color:inherit;padding:8px 12px;font-size:15px}.rm-btn{min-height:46px;padding:0 16px;border-radius:12px;font-weight:700}.rm-btn.ghost{background:transparent!important;border:1px solid rgba(255,255,255,.3)!important;box-shadow:none!important;color:inherit!important}.rm-btn.light{background:#fff!important;color:#1b3fae!important}.rm-btn.danger{background:#c92a2a!important}.rm-stage{border-radius:18px;min-height:150px;background:#050a1c;border:1px solid rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;text-align:center;color:#a9b8e0;line-height:1.5;padding:12px}.rm-err{color:#ffb3b3;font-size:14px;min-height:0}.rm-ok{border-radius:14px;padding:10px 12px;background:rgba(46,160,67,.18);border:1px solid rgba(46,160,67,.5)}.rm-wait{display:grid;gap:8px}.rm-answer{margin-top:6px;padding:8px;border-radius:10px;background:rgba(36,87,230,.3);font-size:14px}.rm-opt{display:block;width:100%;margin-top:6px;min-height:46px;border-radius:12px;background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.2)!important;box-shadow:none!important;color:inherit!important;text-align:left;padding:0 12px}.rm-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.rm-stat{border-radius:14px;padding:10px;background:var(--glass,rgba(255,255,255,.07));border:1px solid var(--glass-bd,rgba(255,255,255,.14));display:grid}.rm-stat b{font:700 20px Georgia,serif}.rm-stat span{font-size:11px;color:var(--mu,#a9b8e0)}.rm-item{padding:10px 0;border-top:1px solid rgba(255,255,255,.1);display:grid;gap:6px}.rm-link{background:none!important;border:0!important;box-shadow:none!important;color:#8fb0ff!important;min-height:36px;justify-self:start;padding:0}.rm-chk{display:flex;gap:8px;align-items:center;font-size:14px}.rm-l{font-size:12px;color:var(--mu,#a9b8e0)}.rm-code{letter-spacing:.12em}.rm-bar{position:relative;display:flex;justify-content:space-between;padding:6px 8px;margin-top:4px;border-radius:8px;background:rgba(255,255,255,.08);overflow:hidden;font-size:13px}.rm-bar i{position:absolute;left:0;top:0;bottom:0;background:rgba(122,162,255,.35);z-index:0}.rm-bar span,.rm-bar em{position:relative;z-index:1;font-style:normal}';
+          +const CSS = DK.CSS + DK.ST + '.rm-sctl{position:absolute;left:10px;bottom:10px;display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.6);border-radius:10px;padding:2px 8px;color:#fff;z-index:3}.rm-sctl .rm-pg{position:static;background:none;padding:0}.rm-sb{min-height:36px;min-width:36px;border-radius:10px;background:rgba(0,0,0,.6)!important;border:0!important;color:#fff!important;font-size:20px;padding:0 8px!important;box-shadow:none!important;cursor:pointer}.rm-sctl .rm-sb{background:none!important}.rm-fs{position:absolute;right:10px;bottom:10px;z-index:3}.rm-stage.slideon{padding:0;background:#000;display:block}.rm-slide{position:relative;background:#000}.rm-slide img{width:100%;max-height:62vh;object-fit:contain;display:block;background:#fff}.rm-pg{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.6);color:#fff;border-radius:8px;padding:2px 8px;font-size:12px}.rm-stage.slideon .rm-vids{position:absolute;right:8px;bottom:8px;width:32%;z-index:2}.rm-stage.slideon .rm-vids video{max-height:20vh;border-radius:10px}.rm-ctl2row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}#app.rm-wideapp{max-width:1500px}.rm-stats>*,.rm-ctl2>*,.ca-main>*{min-width:0}.rm-stat{min-width:0;overflow:hidden}.rm-body.rm-ctl2{display:flex;flex-direction:column;gap:10px}.ca-main,.ca-right,.ca-left{display:grid;gap:10px;align-content:start}.ca-right{order:2}.ca-left{order:3}.ca-main{order:1}.rm-av{width:30px;height:30px;border-radius:50%;background:#2457e6;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;flex:none}.rm-badge{font-size:11px;font-weight:700;border-radius:999px;padding:3px 9px;background:rgba(255,255,255,.12);color:#c9d5f5;white-space:nowrap}.rm-badge.hd{background:#f1b500;color:#2b2100}.rm-badge.sp{background:#2ea043;color:#fff}.rm-pres,.rm-eng{display:grid;gap:8px;max-height:46vh;overflow:auto}.rm-eng{grid-template-columns:1fr 1fr;max-height:none}.rm-row{min-width:0}@media(min-width:1000px){.rm-body.rm-ctl2{display:grid;grid-template-columns:230px minmax(0,1fr) 310px;grid-template-areas:"err err err" "l m r";align-items:start}.rm-ctl2 .rm-err{grid-area:err}.ca-left{grid-area:l;order:0}.ca-main{grid-area:m;order:0}.ca-right{grid-area:r;order:0}.rm-ctl2 .rm-stage{min-height:46vh}.rm-ctl2 .rm-stats{display:none}.rm-ctl2 .rm-vids video{max-height:58vh}}.rm-stage{position:relative;flex-direction:column;gap:8px}.rm-stage.live{padding:0;overflow:hidden;background:#000;display:block}.rm-vids{display:grid;gap:4px;width:100%}.rm-vids video{width:100%;max-height:62vh;background:#000;object-fit:contain}.rm-note{font-size:14px;color:#c9d5f5;padding:6px 10px}.rm-stage.live .rm-note{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.55);border-radius:8px;padding:4px 8px;font-size:12px}.rm-ctl{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:8px}.rm-stage.live .rm-ctl{position:absolute;right:6px;top:6px;padding:0}.rm-md{min-height:44px;padding:0 14px;border-radius:12px;background:rgba(255,255,255,.14)!important;border:1px solid rgba(255,255,255,.3)!important;color:#fff!important;box-shadow:none!important;font-weight:700}.rm-md.on{background:#2457e6!important}.rm-top{display:flex;align-items:center;gap:10px;margin:6px 0 12px}.rm-top h1{margin:0;font:700 22px Georgia,serif}.rm-back{width:44px;height:44px;min-height:44px;border-radius:14px;padding:0;font-size:26px;background:var(--glass,rgba(255,255,255,.08))!important;color:var(--tx,#fff)!important;border:1px solid var(--glass-bd,rgba(255,255,255,.16))!important;box-shadow:none!important}.rm-body{display:grid;gap:10px;padding-bottom:120px}.rm-card{border-radius:16px;padding:12px 14px;background:var(--glass,rgba(255,255,255,.07));border:1px solid var(--glass-bd,rgba(255,255,255,.14));display:grid;gap:8px}.rm-hero{border-radius:20px;padding:16px;background:linear-gradient(135deg,rgba(36,87,230,.75),rgba(90,63,208,.5));border:1px solid rgba(255,255,255,.2);display:grid;gap:10px;color:#fff}.rm-live,.rm-livetag{font-size:12px;font-weight:700;letter-spacing:.08em;color:#ffb3b3}.rm-title{font:700 19px Georgia,serif}.rm-sub{font-size:12px;color:var(--mu,#a9b8e0)}.rm-muted{color:var(--mu,#a9b8e0);font-size:14px}.rm-h2{margin:6px 0 0;font-size:15px;color:var(--mu,#a9b8e0);font-weight:600}.rm-row{display:flex;gap:8px;align-items:center}.rm-in{width:100%;box-sizing:border-box;min-height:46px;border-radius:12px;border:1px solid var(--glass-bd,rgba(255,255,255,.18));background:rgba(255,255,255,.08);color:inherit;padding:8px 12px;font-size:15px}.rm-btn{min-height:46px;padding:0 16px;border-radius:12px;font-weight:700}.rm-btn.ghost{background:transparent!important;border:1px solid rgba(255,255,255,.3)!important;box-shadow:none!important;color:inherit!important}.rm-btn.light{background:#fff!important;color:#1b3fae!important}.rm-btn.danger{background:#c92a2a!important}.rm-stage{border-radius:18px;min-height:150px;background:#050a1c;border:1px solid rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;text-align:center;color:#a9b8e0;line-height:1.5;padding:12px}.rm-err{color:#ffb3b3;font-size:14px;min-height:0}.rm-ok{border-radius:14px;padding:10px 12px;background:rgba(46,160,67,.18);border:1px solid rgba(46,160,67,.5)}.rm-wait{display:grid;gap:8px}.rm-answer{margin-top:6px;padding:8px;border-radius:10px;background:rgba(36,87,230,.3);font-size:14px}.rm-opt{display:block;width:100%;margin-top:6px;min-height:46px;border-radius:12px;background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.2)!important;box-shadow:none!important;color:inherit!important;text-align:left;padding:0 12px}.rm-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.rm-stat{border-radius:14px;padding:10px;background:var(--glass,rgba(255,255,255,.07));border:1px solid var(--glass-bd,rgba(255,255,255,.14));display:grid}.rm-stat b{font:700 20px Georgia,serif}.rm-stat span{font-size:11px;color:var(--mu,#a9b8e0)}.rm-item{padding:10px 0;border-top:1px solid rgba(255,255,255,.1);display:grid;gap:6px}.rm-link{background:none!important;border:0!important;box-shadow:none!important;color:#8fb0ff!important;min-height:36px;justify-self:start;padding:0}.rm-chk{display:flex;gap:8px;align-items:center;font-size:14px}.rm-l{font-size:12px;color:var(--mu,#a9b8e0)}.rm-code{letter-spacing:.12em}.rm-bar{position:relative;display:flex;justify-content:space-between;padding:6px 8px;margin-top:4px;border-radius:8px;background:rgba(255,255,255,.08);overflow:hidden;font-size:13px}.rm-bar i{position:absolute;left:0;top:0;bottom:0;background:rgba(122,162,255,.35);z-index:0}.rm-bar span,.rm-bar em{position:relative;z-index:1;font-style:normal}';
+ 
+           function start() {
+             if (document.getElementById("faRoomCss")) return;
+          diff --git a/sw.js b/sw.js
+          index 0a70416..d3e01dd 100644
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,4 +1,4 @@
+          -const V="fa-v78",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/avatar.mjs","/features/classroom.mjs","/features/classroom-media.mjs","/features/classroom-slides.mjs","/features/classroom-desk.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+          +const V="fa-v79",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/avatar.mjs","/features/classroom.mjs","/features/classroom-media.mjs","/features/classroom-slides.mjs","/features/classroom-desk.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+           self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
+           self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&k!==AUD).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+           async function ranged(req,res){const h=req.headers.get("range");if(!h)return res;const b=await res.arrayBuffer(),m=/bytes=(\d+)-(\d*)/.exec(h);if(!m)return res;const s=+m[1],e=m[2]?Math.min(+m[2],b.byteLength-1):b.byteLength-1;
+          UI1_PATCH_EOF
+          git apply --check /tmp/ui1.patch
+          git apply --index /tmp/ui1.patch
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | wc -l)" -eq 3
+          cp features/ui-shell.mjs /tmp/x.mjs; node --check /tmp/x.mjs
+          cp features/ai-tools.mjs /tmp/x.mjs; node --check /tmp/x.mjs; node --check features/ai-classroom.js
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-tutor-live.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node scripts/check-french-intelligence-core.mjs
+          node scripts/check-golden-v4.mjs
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
+          npx playwright install --with-deps chromium
+
+      - name: Generate isolated test runtime configuration
+        env:
+          FA_SUPABASE_URL: https://ci-placeholder.supabase.co
+          FA_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+        run: node scripts/build-runtime-config.mjs
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173 BASE_URL=http://127.0.0.1:4173
+          for s in check-ai-tools.browser check-ui-shell.browser check-tutor-live-engine.browser check-tutor-live.browser check-live-voice-browser check-app-hub.browser check-tutor-retry-browser check-dictionary-stage-a.browser check-french-intelligence.browser check-french-intelligence.ui-parity check-tutor-renderer check-dictionary-practice.browser check-dictionary-phrases.browser check-dictionary-pronunciation.browser check-dictionary-e1.browser check-dictionary-builtin-french.browser; do
+            echo "== $s"; node scripts/$s.mjs
+          done
+
+      - name: Commit and push to the same preview branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Student phone classroom on a single screen'
+          git push origin HEAD:refs/heads/feat/academie-gemini-live
