@@ -1,0 +1,188 @@
+name: Cleaner phone control room and share slides button
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/clean1-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restyle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/academie-gemini-live
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = "47d70996a78672e8b445cb13ddddf61736fc425d" || echo "NOTE: the branch has moved on since this change was prepared"
+          cat > /tmp/ui1.patch <<'UI1_PATCH_EOF'
+          diff --git a/features/classroom-desk.mjs b/features/classroom-desk.mjs
+          index d12e94e..74f004e 100644
+          --- a/features/classroom-desk.mjs
+          +++ b/features/classroom-desk.mjs
+          @@ -20,7 +20,7 @@ export const top = (name, avatar) => '<div class="dk-top"><div class="dk-titlebo
+             '<div class="dk-me">' + (avatar ? '<img class="dk-av" alt="" src="' + E(avatar) + '">' : '<span class="dk-av">' + E((name || "L").trim().charAt(0).toUpperCase()) + "</span>") + '<span><b>' + E(name || "Lecturer") + "</b><small>Lecturer</small></span></div>" +
+             '<button class="dk-end" data-rm="end">&#9632; End Lecture</button></div>';
+           export const bar = () => '<div class="dk-bar"><button class="dk-t on" id="dkPres" data-rm="sl-toggle">' + ico.present + 'Presenting</button><button class="dk-t" data-md="cam">' + ico.cam + 'Camera</button>' +
+          -  '<button class="dk-t" data-md="mic">' + ico.mic + 'Mic</button><button class="dk-t" data-md="screen">' + ico.share + 'Share Screen</button>' +
+          +  '<button class="dk-t" data-md="mic">' + ico.mic + 'Mic</button><button class="dk-t" data-md="screen">' + ico.share + 'Share Screen</button><label class="dk-t mb-sharep" for="rmSlideFile" style="display:none">' + ico.share + 'Share slides</label>' +
+             '<button class="dk-t" data-rm="jump" data-t="rmPollNew">' + ico.poll + 'Poll</button><button class="dk-t" data-rm="jump" data-t="rmQCard">' + ico.chat + 'Questions</button>' +
+             '<button class="dk-t" data-rm="jump" data-t="rmResCard">' + ico.folder + 'Resources</button></div>';
+           export function paint(ses, conn) {
+          @@ -34,27 +34,21 @@ export function paint(ses, conn) {
+ 
+           export const mbHead = (avatar, name) => '<div class="mb-head"><button class="mb-back" data-rm="back" aria-label="Back">&#8249;</button><span class="dk-crest">FA</span><b>FRENCH<br>ACADEMY</b><span style="flex:1"></span>' +
+             (avatar ? '<img class="dk-av" alt="" src="' + E(avatar) + '">' : '<span class="dk-av">' + E((name || "L").trim().charAt(0).toUpperCase()) + "</span>") + '</div>';
+          -export const mbMid = () => '<div class="mb-mid"><div class="mb-card" id="mbPart" data-rm="sheet" data-s="people"><div class="mb-h"><span>' + ico.users + 'Participants</span><span class="dk-online" id="mbOnline"></span></div><div id="mbStack" class="dk-stack"></div><div class="mb-link">View all participants &rarr;</div></div>' +
+          -  '<div class="mb-card" id="mbEng"><div class="mb-h"><span>' + ico.poll + 'Engagement</span></div><div id="mbEngT" class="mb-eng"></div></div></div>';
+          +export const mbMid = () => '<div class="mb-mid"><button class="mb-chip" data-rm="sheet" data-s="people">' + ico.users + '<b id="mbN1">0</b><small>Online</small></button><button class="mb-chip" data-rm="sheet" data-s="queue">' + ico.hand + '<b id="mbN2">0</b><small>Hands</small></button><button class="mb-chip" data-rm="sheet" data-s="qs">' + ico.chat + '<b id="mbN3">0</b><small>Questions</small></button><button class="mb-chip" data-rm="sheet" data-s="poll">' + ico.poll + '<b id="mbN4">0</b><small>Polls</small></button></div>';
+           export const mbAnn = () => '<div class="mb-card mb-ann"><span class="mb-ic">' + ico.mega + '</span><input id="mbAnnIn" class="mb-in" maxlength="1000" placeholder="Type your announcement…" aria-label="Announcement"><button class="mb-send" data-rm="mb-announce">Send</button></div>';
+           export const mbLow = () => '<div class="mb-low"><div class="mb-card" id="mbSlides"><div class="mb-h"><span>' + ico.full + 'Slides</span><button class="mb-pill" data-rm="sheet" data-s="slides">Manage &#9662;</button></div><div id="mbThumbs" class="rm-thumbs"></div></div>' +
+             '<div class="mb-card" id="mbQs" data-rm="sheet" data-s="qs"><div class="mb-h"><span>' + ico.chat + 'Written Questions <i id="mbQn" class="mb-bad"></i></span><span class="mb-link">View All &rarr;</span></div><div id="mbQl"></div></div></div>';
+           export const mbNav = () => '<nav class="mb-nav"><button class="on" data-rm="sheet-x">' + ico.home + '<span>Room</span></button><button data-rm="sheet" data-s="queue">' + ico.hand + '<span>Queue</span><i id="mbHandN" class="mb-bad"></i></button>' +
+          -  '<button data-rm="sheet" data-s="poll">' + ico.poll + '<span>Polls</span></button><button data-rm="sheet" data-s="res">' + ico.folder + '<span>Resources</span></button><button data-rm="sheet" data-s="more">' + ico.users + '<span>More</span></button></nav>' +
+          +  '<button data-rm="sheet" data-s="qs">' + ico.chat + '<span>Q&amp;A</span><i id="mbQn" class="mb-bad"></i></button><button data-rm="sheet" data-s="poll">' + ico.poll + '<span>Polls</span></button><button data-rm="sheet" data-s="more">' + ico.users + '<span>More</span></button></nav>' +
+             '<div class="mb-shade" data-rm="sheet-x"></div><button class="mb-xbtn" data-rm="sheet-x" aria-label="Close">&#10005; Close</button>' +
+          -  '<div class="mb-more"><button class="mb-m" data-rm="sheet" data-s="people">' + ico.users + 'Participants</button><button class="mb-m" data-rm="sheet" data-s="notes">' + ico.doc + 'Instructor notes</button><button class="mb-m" data-rm="back">' + ico.doc + 'Course overview</button><button class="mb-m" data-rm="acct">' + ico.gear + 'Settings</button><button class="mb-m red" data-rm="end">&#9632; End lecture for everyone</button></div>';
+          +  '<div class="mb-more"><button class="mb-m" data-rm="sheet" data-s="slides">' + ico.full + 'Slides</button><button class="mb-m" data-rm="sheet" data-s="res">' + ico.folder + 'Resources</button><button class="mb-m" data-rm="sheet" data-s="people">' + ico.users + 'Participants</button><button class="mb-m" data-rm="sheet" data-s="notes">' + ico.doc + 'Instructor notes</button><button class="mb-m" data-rm="back">' + ico.doc + 'Course overview</button><button class="mb-m" data-rm="acct">' + ico.gear + 'Settings</button><button class="mb-m red" data-rm="end">&#9632; End lecture for everyone</button></div>';
+           export function paintMobile(d) {
+          -  const g = (i) => document.getElementById(i); if (!g("mbEngT")) return;
+          -  const ini = (x) => E(((x.profiles && x.profiles.full_name) || "S").trim().charAt(0).toUpperCase());
+          -  g("mbOnline").textContent = "Online: " + d.att.length;
+          -  g("mbStack").innerHTML = d.att.slice(0, 4).map((x) => '<span class="rm-av">' + ini(x) + "</span>").join("") + (d.att.length > 4 ? '<span class="dk-more">+' + (d.att.length - 4) + "</span>" : "");
+          -  const pct = d.enr ? Math.min(100, Math.round(d.att.length * 100 / d.enr)) + "%" : "–";
+          -  g("mbEngT").innerHTML = [["Attendees", d.att.length, ico.users], ["Questions", d.qs.length, ico.chat], ["Poll responses", d.pollN, ico.poll]].map((x) => '<div><i>' + x[2] + "</i><b>" + x[1] + "</b><span>" + x[0] + "</span></div>").join("") +
+          -    '<div class="mb-hand' + (d.hands.length ? " hot" : "") + '" data-rm="sheet" data-s="queue"><i>' + ico.hand + "</i><b>" + d.hands.length + "</b><span>Raised hands</span></div><div class=\"mb-pct\"><i>" + ico.pct + "</i><b>" + pct + "</b><span>Attendance</span></div>";
+          -  g("mbHandN").textContent = d.hands.length || ""; g("mbHandN").style.display = d.hands.length ? "inline-flex" : "none";
+          +  const g = (i) => document.getElementById(i); if (!g("mbN1")) return;
+             const open = d.qs.filter((x) => !x.answer);
+          +  g("mbN1").textContent = d.att.length; g("mbN2").textContent = d.hands.length; g("mbN3").textContent = open.length; g("mbN4").textContent = d.pollN;
+          +  const hc = g("mbN2").parentNode; if (hc) hc.classList.toggle("hot", d.hands.length > 0);
+          +  g("mbHandN").textContent = d.hands.length || ""; g("mbHandN").style.display = d.hands.length ? "inline-flex" : "none";
+             g("mbQn").textContent = open.length || ""; g("mbQn").style.display = open.length ? "inline-flex" : "none";
+          -  g("mbQl").innerHTML = open.slice(0, 2).map((x) => '<div class="mb-q"><div><b>' + (x.anonymous ? "Anonymous" : E((x.profiles && x.profiles.full_name) || "Student")) + "</b><span>" + E(String(x.body).slice(0, 60)) + '</span></div><button class="mb-reply" data-rm="sheet" data-s="qs">Reply</button></div>').join("") || '<div class="mb-none">No new questions</div>';
+           }
+           const MB = '@media(max-width:999px){#app.rm-dk-on{position:fixed;inset:0;z-index:9100;max-width:none;margin:0;padding:0;overflow:hidden;background:radial-gradient(900px 500px at 70% -10%,#13307a 0,#0a1440 45%,#060b24 100%);color:#e8eeff}' +
+           '#app.rm-dk-on .rm-top,#app.rm-dk-on .ca-left,#app.rm-dk-on .rm-stats,#app.rm-dk-on #rmEndBtn,#app.rm-dk-on .dk-side,#app.rm-dk-on .dk-me,#app.rm-dk-on .dk-end,#app.rm-dk-on .dk-title h2,#app.rm-dk-on .rm-stage .rm-ctl{display:none!important}' +
+          @@ -76,7 +70,15 @@ const MB = '@media(max-width:999px){#app.rm-dk-on{position:fixed;inset:0;z-index
+           '#app[data-sheet="more"] .mb-more{display:grid;position:fixed;left:0;right:0;bottom:0;gap:8px;padding:16px 16px calc(16px + env(safe-area-inset-bottom));z-index:9400;border-radius:18px 18px 0 0;background:#0b1538}.mb-m{display:flex;align-items:center;gap:12px;min-height:50px;padding:0 14px;border-radius:12px;background:rgba(255,255,255,.07)!important;border:1px solid rgba(255,255,255,.12)!important;color:#fff!important;font-size:15px;text-align:left;box-shadow:none!important}.mb-m.red{background:linear-gradient(180deg,#e0303a,#b3202b)!important;border:0!important;font-weight:700;justify-content:center}' +
+           '#app.rm-dk-on #rmErr{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:9500;max-width:92vw}}' +
+           '@media(max-width:999px) and (max-height:740px){#app.rm-dk-on .dk{gap:5px;padding-top:5px}#app.rm-dk-on .mb-head{height:34px;font-size:11px}.mb-back{width:32px;height:32px;min-height:32px}#app.rm-dk-on .dk-top{padding:3px 10px}#app.rm-dk-on .dk-t{min-height:34px;font-size:11px}#app.rm-dk-on .ca-main>.rm-stage{min-height:0}.mb-link,.mb-eng span{display:none}.mb-eng i{height:14px}.mb-eng{gap:2px}#mbPart .rm-av,#mbPart .dk-more{width:26px;height:26px}.mb-mid .mb-card{padding:6px 8px}.mb-ann{padding:3px 6px}.mb-in,.mb-send{min-height:34px}.mb-low{max-height:62px}#mbThumbs,.mb-q{display:none!important}.mb-nav button{min-height:42px}.mb-nav{padding-top:3px}}' +
+          -'@media(min-width:1000px){.mb-head,.mb-mid,.mb-ann,.mb-low,.mb-nav,.mb-shade,.mb-xbtn,.mb-more{display:none!important}}';
+          +'@media(max-width:999px){#app.rm-dk-on .dk{grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto;gap:10px;padding-top:10px}' +
+          +'#app.rm-dk-on .mb-head{gap:10px}#app.rm-dk-on .mb-head b{font-size:13px;letter-spacing:.1em}.dk-crest{width:34px;height:34px;flex:none;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#f5d36b,#b98614);color:#1b1300;font-weight:800;font-family:Georgia,serif;font-size:12px;letter-spacing:0}#app.rm-dk-on .mb-head .dk-av{width:34px;height:34px;flex:none;border-radius:50%;object-fit:cover;background:#2457e6;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:15px}' +
+          +'#app.rm-dk-on .dk-conn small{display:none}#app.rm-dk-on .dk-conn{padding:0;background:none;border:0;font-size:13px;gap:6px}#app.rm-dk-on .dk-top{padding:8px 12px}' +
+          +'#app.rm-dk-on .dk-bar{gap:8px}#app.rm-dk-on .dk-t{flex-direction:column;gap:3px;min-height:54px;padding:6px 2px;font-size:11px;line-height:1.1;text-align:center;overflow:hidden}#app.rm-dk-on .dk-t svg{width:20px;height:20px}#app.rm-dk-on .dk-t.mb-sharep{cursor:pointer;background:rgba(255,255,255,.06)!important}' +
+          +'#app.rm-dk-on .rm-sctl{left:8px;bottom:8px;padding:0 4px;gap:2px;font-size:12px}#app.rm-dk-on .rm-sb{min-height:30px;min-width:30px;font-size:16px}#app.rm-dk-on .rm-fs{width:34px;height:34px;min-height:34px;right:8px;bottom:8px}' +
+          +'.mb-mid{grid-row:5;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.mb-chip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:62px;padding:6px 2px;border-radius:14px;background:rgba(255,255,255,.05)!important;border:1px solid rgba(110,150,255,.2)!important;color:#fff!important;box-shadow:none!important;cursor:pointer}.mb-chip svg{width:18px;height:18px;color:#7da2ff}.mb-chip b{font-size:20px;line-height:1}.mb-chip small{font-size:10.5px;color:#a9b8e8;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mb-chip.hot{border-color:#f0b429!important}.mb-chip.hot svg,.mb-chip.hot b{color:#f5c542}' +
+          +'.mb-ann{grid-row:6}.mb-nav{grid-row:7}.mb-nav button{font-size:11px}.mb-nav span{white-space:nowrap}}' +
+          +'@media(max-width:999px) and (max-height:740px){#app.rm-dk-on .dk{gap:6px}#app.rm-dk-on .dk-t{min-height:42px;padding:2px}#app.rm-dk-on .dk-t svg{width:16px;height:16px}.mb-chip{min-height:46px;padding:3px 2px}.mb-chip small{display:none}.mb-chip b{font-size:17px}}' +
+          +'@media(min-width:1000px){.mb-head,.mb-mid,.mb-ann,.mb-low,.mb-sharep-x,.mb-nav,.mb-shade,.mb-xbtn,.mb-more{display:none!important}}';
+           export const CSS = '.rm-stage.slideon .rm-note{top:8px;bottom:auto}#app.rm-dk-on .dk-side,#app.rm-dk-on .dk-top,#app.rm-dk-on .dk-bar{display:none}' +
+           '@media(min-width:1000px){#app.rm-dk-on{position:fixed;inset:0;z-index:9100;max-width:none;margin:0;padding:0;overflow:hidden;background:radial-gradient(1200px 600px at 70% -10%,#13307a 0,#0a1440 45%,#060b24 100%);color:#e8eeff}' +
+           '#app.rm-dk-on .rm-top{display:none}#app.rm-dk-on .dk{display:grid;height:100%;grid-template-columns:212px minmax(0,1fr) 352px;grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"s t t" "s b b" "s m r";gap:0 16px;padding:0 16px 16px 0}' +
+          diff --git a/features/classroom-media.mjs b/features/classroom-media.mjs
+          index 6e3d325..d32a9a8 100644
+          --- a/features/classroom-media.mjs
+          +++ b/features/classroom-media.mjs
+          @@ -16,7 +16,7 @@ function paint() {
+               const set = (k, on) => document.querySelectorAll('[data-md="' + k + '"]').forEach((b) => { b.classList.toggle("on", !!on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+               const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+               document.querySelectorAll('[data-md="screen"]').forEach((sb) => { sb.style.display = canShare ? "" : "none"; });
+          -    if (!canShare && M.host && !M.note) M.note = "Screen sharing works on a laptop or desktop browser, not on phones.";
+          +    document.querySelectorAll(".mb-sharep").forEach((sb) => { sb.style.display = canShare ? "none" : ""; });
+               if (lp) { set("cam", lp.isCameraEnabled); set("mic", lp.isMicrophoneEnabled); set("screen", lp.isScreenShareEnabled); }
+             }
+             const v = st.querySelector(".rm-vids");
+          diff --git a/features/classroom.mjs b/features/classroom.mjs
+          index 74e934a..ba1091c 100644
+          --- a/features/classroom.mjs
+          +++ b/features/classroom.mjs
+          @@ -139,7 +139,7 @@ async function controlView() {
+               '<div class="rm-card" id="rmNotesCard"><b>Instructor notes</b><textarea class="rm-in" id="rmNotes" rows="5" placeholder="Private notes for this lecture. Saved on this device only."></textarea></div></div>' +
+               '<div class="ca-left"><div class="rm-card"><b id="rmLTitle">Lecture</b><div id="rmLInfo" class="rm-sub"></div></div>' +
+               '<div class="rm-card"><b>Quick actions</b><button class="rm-btn" data-rm="jump" data-t="rmPollNew">Launch poll</button><button class="rm-btn ghost" data-rm="jump" data-t="rmShareCard">Share document</button></div>' +
+          -    '<div class="rm-card"><b>Course lectures</b><div id="rmCL" class="rm-muted"></div></div></div></div>' + DK.mbMid() + DK.mbAnn() + DK.mbLow() + DK.mbNav() + '</div>';
+          +    '<div class="rm-card"><b>Course lectures</b><div id="rmCL" class="rm-muted"></div></div></div></div>' + DK.mbMid() + DK.mbAnn() + DK.mbNav() + '</div>';
+             try { const nt = q("#rmNotes"); nt.value = localStorage.getItem("fa_notes_" + R.sid) || ""; nt.addEventListener("input", () => { try { localStorage.setItem("fa_notes_" + R.sid, nt.value); } catch (_) {} }); } catch (_) {}
+             await refreshControl(); R.timer = setInterval(() => { if (view !== "room" || R.scr !== "control") return stop(); refreshControl(); }, 3500);
+           }
+          diff --git a/sw.js b/sw.js
+          index d3e01dd..e453065 100644
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,4 +1,4 @@
+          -const V="fa-v79",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/avatar.mjs","/features/classroom.mjs","/features/classroom-media.mjs","/features/classroom-slides.mjs","/features/classroom-desk.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+          +const V="fa-v80",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/avatar.mjs","/features/classroom.mjs","/features/classroom-media.mjs","/features/classroom-slides.mjs","/features/classroom-desk.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+           self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
+           self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&k!==AUD).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+           async function ranged(req,res){const h=req.headers.get("range");if(!h)return res;const b=await res.arrayBuffer(),m=/bytes=(\d+)-(\d*)/.exec(h);if(!m)return res;const s=+m[1],e=m[2]?Math.min(+m[2],b.byteLength-1):b.byteLength-1;
+          UI1_PATCH_EOF
+          git apply --check /tmp/ui1.patch
+          git apply --index /tmp/ui1.patch
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | wc -l)" -eq 4
+          cp features/ui-shell.mjs /tmp/x.mjs; node --check /tmp/x.mjs
+          cp features/ai-tools.mjs /tmp/x.mjs; node --check /tmp/x.mjs; node --check features/ai-classroom.js
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-tutor-live.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node scripts/check-french-intelligence-core.mjs
+          node scripts/check-golden-v4.mjs
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
+          npx playwright install --with-deps chromium
+
+      - name: Generate isolated test runtime configuration
+        env:
+          FA_SUPABASE_URL: https://ci-placeholder.supabase.co
+          FA_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+        run: node scripts/build-runtime-config.mjs
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173 BASE_URL=http://127.0.0.1:4173
+          for s in check-ai-tools.browser check-ui-shell.browser check-tutor-live-engine.browser check-tutor-live.browser check-live-voice-browser check-app-hub.browser check-tutor-retry-browser check-dictionary-stage-a.browser check-french-intelligence.browser check-french-intelligence.ui-parity check-tutor-renderer check-dictionary-practice.browser check-dictionary-phrases.browser check-dictionary-pronunciation.browser check-dictionary-e1.browser check-dictionary-builtin-french.browser; do
+            echo "== $s"; node scripts/$s.mjs
+          done
+
+      - name: Commit and push to the same preview branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Cleaner phone lecturer control room and phone share button'
+          git push origin HEAD:refs/heads/feat/academie-gemini-live
