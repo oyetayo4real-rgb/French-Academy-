@@ -287,5 +287,9 @@ function start() {
 }
 AD.init({ app, q, api, rpc, friendly, when, clock, top, go, lect, stop, R });
 window.FARoomView = roomView;
-window.FAOpenRoom = () => { go("home"); };
+window.FAOpenRoom = async () => {
+  // The saved profile can be old (for example after an admin changes a role), so refresh it before drawing.
+  try { const p = await api("/rest/v1/profiles?id=eq." + AUTH.user.id + "&select=*"); if (p[0]) { PROF = p[0]; localStorage.setItem("fa_prof", JSON.stringify(PROF)); } } catch (_) {}
+  go("home");
+};
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
