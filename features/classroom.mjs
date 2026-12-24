@@ -13,7 +13,7 @@ const SLOTS = [8, 10, 12, 14];
 const when = (iso) => { try { return new Date(iso).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch (_) { return ""; } };
 const clock = (iso) => { try { return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); } catch (_) { return ""; } };
 const me = () => (AUTH && AUTH.user ? AUTH.user.id : "");
-const lect = () => { try { return typeof isLect === "function" && isLect(); } catch (_) { return false; } };
+const lect = () => { try { return (typeof isLect === "function" && isLect()) || AD.isAdmin(); } catch (_) { return false; } };
 const nm = (p) => E((p && p.full_name) || "Student");
 const rpc = (name, body) => api("/rest/v1/rpc/" + name, { m: "POST", body });
 const friendly = (e) => {
@@ -38,7 +38,7 @@ export function roomView() {
   if (R.scr === "control") return controlView();
   if (R.scr === "timetable") return AD.timetableView();
   if (R.scr === "course") return AD.courseView();
-  if (R.scr === "admin" || (R.scr === "home" && AD.isAdmin())) return AD.adminView();
+  if (R.scr === "admin" || (R.scr === "home" && AD.isAdmin() && !R.asLect)) return AD.adminView();
   return lect() ? lecturerHome() : studentHome();
 }
 
@@ -122,7 +122,7 @@ async function lecturerHome() {
     let h = ses.map((s) => '<div class="rm-card"><div class="rm-row"><div style="flex:1;min-width:0"><b>' + E(s.courses ? s.courses.code : "") + " · " + E(s.topic) + '</b><div class="rm-sub">' + E(when(s.starts_at)) + " to " + E(clock(s.ends_at)) + (s.status === "live" ? ' · <span class="rm-livetag">LIVE</span>' : "") + "</div></div></div>" +
       '<div class="rm-row" style="margin-top:8px">' + (s.status === "live" ? '<button class="rm-btn" data-rm="control" data-id="' + E(s.id) + '">Open control room</button>' : '<button class="rm-btn" data-rm="start" data-id="' + E(s.id) + '">Start lecture</button><button class="rm-btn ghost" data-rm="cancel" data-id="' + E(s.id) + '">Delete</button>') + "</div></div>").join("");
     if (!ses.length) h = '<div class="rm-card rm-muted">No lectures scheduled yet.</div>';
-    h = '<button class="rm-btn" data-ad="open" data-s="timetable" style="width:100%;margin-bottom:6px">Open my timetable</button><h2 class="rm-h2">Lectures</h2>' + h;
+    h = (AD.isAdmin() ? '<button class="rm-btn ghost" data-ad="adminview" style="width:100%;margin-bottom:6px">Back to admin view</button>' : '') + '<button class="rm-btn" data-ad="open" data-s="timetable" style="width:100%;margin-bottom:6px">Open my timetable</button><h2 class="rm-h2">Lectures</h2>' + h;
     h += '<h2 class="rm-h2">Schedule a lecture</h2><div class="rm-card">' + (courses.length ?
       '<label class="rm-l" for="rmC">Course</label><select class="rm-in" id="rmC">' + courses.map((c) => '<option value="' + E(c.id) + '">' + E(c.code) + " · " + E(c.title) + "</option>").join("") + "</select>" +
       '<label class="rm-l" for="rmT">Topic</label><input class="rm-in" id="rmT" placeholder="Lecture topic">' +

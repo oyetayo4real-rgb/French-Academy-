@@ -24,6 +24,8 @@ const val = (id) => { const n = document.getElementById(id); return n ? n.value.
 async function act(b) {
   const a = b.dataset.ad, rpc = X.rpc;
   if (a === "open") return X.go(b.dataset.s, b.dataset.id);
+  if (a === "lectview") { X.R.asLect = true; return X.go("home"); }
+  if (a === "adminview") { X.R.asLect = false; return X.go("home"); }
   if (a === "role") { const ok = await rpc("admin_set_role", { p_email: val("adEmail"), p_role: val("adRole") }); if (!ok) throw new Error("No account with that email."); note("Role updated.", true); return adminView(); }
   if (a === "dept") { if (!val("adDept")) throw new Error("Type a department name."); await rpc("admin_create_department", { p_name: val("adDept") }); return adminView(); }
   if (a === "course") {
@@ -60,7 +62,7 @@ export async function adminView() {
     const lecs = people.filter((p) => p.role === "lecturer");
     const opt = (arr, f) => arr.map((x) => '<option value="' + E(x.id) + '">' + E(f(x)) + "</option>").join("");
     let h = '<div class="ad-tiles">' + [["Students", ov.students], ["Lecturers", ov.lecturers], ["Courses", ov.courses], ["Live now", ov.live], ["Upcoming", ov.upcoming]].map((t) => '<div class="ad-tile"><b>' + E(t[1]) + "</b><span>" + t[0] + "</span></div>").join("") + "</div>";
-    h += '<button class="rm-btn" data-ad="open" data-s="timetable" style="width:100%;margin:10px 0">Open weekly timetable</button>';
+    h += '<button class="rm-btn" data-ad="open" data-s="timetable" style="width:100%;margin:10px 0 6px">Open weekly timetable</button><button class="rm-btn ghost" data-ad="lectview" style="width:100%;margin-bottom:6px">Switch to lecturer view (teach a class)</button>';
     h += '<h2 class="rm-h2">Courses</h2>' + (courses.length ? courses.map((c) => '<div class="rm-card"><b>' + E(c.code) + " · " + E(c.title) + '</b><div class="rm-sub">' + E(c.department || "No department") + " · " + E(c.lecturers || "No lecturer") + " · " + E(c.students) + ' students</div><button class="rm-btn ghost" data-ad="open" data-s="course" data-id="' + E(c.id) + '" style="margin-top:6px">Open</button></div>').join("") : '<div class="rm-card rm-muted">No courses yet.</div>');
     h += '<div class="rm-card"><b>New course</b><div class="rm-row"><input class="rm-in" id="adCode" placeholder="Code" style="flex:1"><input class="rm-in" id="adTitle" placeholder="Title" style="flex:2"></div>' +
       '<label class="rm-l" for="adCDept">Department</label><select class="rm-in" id="adCDept"><option value="">None</option>' + opt(depts, (d) => d.name) + "</select>" +
