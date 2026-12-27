@@ -1,0 +1,213 @@
+name: Save video minutes with slides only mode
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/minutes1-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restyle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/academie-gemini-live
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = "b40c1893e7802151c45697d89b1d15e94cf0418e" || echo "NOTE: the branch has moved on since this change was prepared"
+          cat > /tmp/ui1.patch <<'UI1_PATCH_EOF'
+          diff --git a/features/classroom-admin.mjs b/features/classroom-admin.mjs
+          index 85e4714..9c168a6 100644
+          --- a/features/classroom-admin.mjs
+          +++ b/features/classroom-admin.mjs
+          @@ -58,10 +58,11 @@ export async function adminView() {
+             const a = X.app(); X.stop();
+             a.innerHTML = X.top("Admin", "People, courses and timetable", true) + '<div class="rm-body"><div id="adErr" class="rm-err"></div><div id="adBody" class="rm-muted">Loading…</div></div>';
+             try {
+          -    const [ov, people, depts, courses, asg] = await Promise.all([X.rpc("admin_overview", {}), X.rpc("admin_people", {}), X.api("/rest/v1/departments?select=id,name&order=name.asc"), X.rpc("admin_course_list", {}), X.rpc("admin_assignments", {})]);
+          +    const [ov, people, depts, courses, asg, ms] = await Promise.all([X.rpc("admin_overview", {}), X.rpc("admin_people", {}), X.api("/rest/v1/departments?select=id,name&order=name.asc"), X.rpc("admin_course_list", {}), X.rpc("admin_assignments", {}), X.rpc("media_status", {}).catch(() => null)]);
+               const lecs = people.filter((p) => p.role === "lecturer");
+               const opt = (arr, f) => arr.map((x) => '<option value="' + E(x.id) + '">' + E(f(x)) + "</option>").join("");
+               let h = '<div class="ad-tiles">' + [["Students", ov.students], ["Lecturers", ov.lecturers], ["Courses", ov.courses], ["Live now", ov.live], ["Upcoming", ov.upcoming]].map((t) => '<div class="ad-tile"><b>' + E(t[1]) + "</b><span>" + t[0] + "</span></div>").join("") + "</div>";
+          +    if (ms && ms.budget) { const pc = Math.min(100, Math.round(ms.used / ms.budget * 100)); h += '<div class="rm-card"><b>Live video minutes this month</b><div class="rm-sub">' + E(ms.used) + " of " + E(ms.budget) + " free minutes used (" + pc + "%). " + (ms.allowed ? "Video is on." : "Video is paused for students until next month.") + '</div><div class="ad-bar"><i style="width:' + pc + '%"></i></div></div>'; }
+               h += '<button class="rm-btn" data-ad="open" data-s="timetable" style="width:100%;margin:10px 0 6px">Open weekly timetable</button><button class="rm-btn ghost" data-ad="lectview" style="width:100%;margin-bottom:6px">Switch to lecturer view (teach a class)</button>';
+               h += '<h2 class="rm-h2">Courses</h2>' + (courses.length ? courses.map((c) => '<div class="rm-card"><b>' + E(c.code) + " · " + E(c.title) + '</b><div class="rm-sub">' + E(c.department || "No department") + " · " + E(c.lecturers || "No lecturer") + " · " + E(c.students) + ' students</div><button class="rm-btn ghost" data-ad="open" data-s="course" data-id="' + E(c.id) + '" style="margin-top:6px">Open</button></div>').join("") : '<div class="rm-card rm-muted">No courses yet.</div>');
+               h += '<div class="rm-card"><b>New course</b><div class="rm-row"><input class="rm-in" id="adCode" placeholder="Code" style="flex:1"><input class="rm-in" id="adTitle" placeholder="Title" style="flex:2"></div>' +
+          @@ -150,4 +151,4 @@ export const CSS = '.ad-tiles{display:grid;grid-template-columns:repeat(5,minmax
+             '.ad-chip{display:inline-block;padding:4px 10px;margin:0 6px 6px 0;border-radius:999px;background:rgba(91,141,255,.2);font-size:13px}.ad-rec{display:inline-block;margin-top:6px;padding:10px 16px;border-radius:11px;background:linear-gradient(180deg,#2d63f0,#2050d6);color:#fff!important;font-weight:700;text-decoration:none}.ad-prow{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.1)}.ad-prow em{font-style:normal;color:#7da2ff;font-size:12px}' +
+             '.ad-grid{display:grid;grid-template-columns:44px repeat(5,minmax(0,1fr));gap:5px;margin:8px 0}.ad-dh{text-align:center;font-weight:700;font-size:12px;padding:4px 0}.ad-sh{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:#b8c4ea}.ad-sh b{font-size:14px;color:#fff}' +
+             '.ad-cell{min-height:52px;border-radius:10px;border:1px dashed rgba(255,255,255,.25)!important;background:rgba(255,255,255,.04)!important;color:#b8c4ea!important;font-size:12px;font-weight:700;padding:2px!important;overflow:hidden;box-shadow:none!important}.ad-cell.has{background:linear-gradient(180deg,#2d63f0,#2050d6)!important;border:0!important;color:#fff!important}.ad-cell.on{outline:3px solid #f5c542}.ad-cell:disabled{opacity:.5}' +
+          -  '.ad-remind{background:#fff3cd;border:1px solid #f0d27a;color:#6b5200;border-radius:12px;padding:10px 12px;margin:6px 0;font-weight:600}';
+          +  '.ad-bar{height:8px;border-radius:99px;background:rgba(255,255,255,.12);margin-top:8px;overflow:hidden}.ad-bar i{display:block;height:100%;background:linear-gradient(90deg,#2d63f0,#f5c542)}.ad-remind{background:#fff3cd;border:1px solid #f0d27a;color:#6b5200;border-radius:12px;padding:10px 12px;margin:6px 0;font-weight:600}';
+          diff --git a/features/classroom-desk.mjs b/features/classroom-desk.mjs
+          index 74f004e..59973b6 100644
+          --- a/features/classroom-desk.mjs
+          +++ b/features/classroom-desk.mjs
+          @@ -106,7 +106,7 @@ MB;
+           export const stNav = () => '<nav class="mb-nav st-nav"><button class="on" data-rm="sheet-x">' + ico.home + '<span>Room</span></button><button data-rm="sheet" data-s="ask">' + ico.chat + '<span>Ask</span></button>' +
+             '<button data-rm="sheet" data-s="qs">' + ico.doc + '<span>Questions</span></button><button data-rm="sheet" data-s="poll">' + ico.poll + '<span>Poll</span><i id="stPollN" class="mb-bad"></i></button><button data-rm="sheet" data-s="res">' + ico.folder + '<span>Files</span></button></nav>' +
+             '<div class="mb-shade" data-rm="sheet-x"></div><button class="mb-xbtn" data-rm="sheet-x" aria-label="Close">&#10005; Close</button>';
+          -export const ST = '@media(max-width:999px){#app.rm-st-on{position:fixed;inset:0;z-index:9100;max-width:none;margin:0;padding:0;overflow:hidden;background:radial-gradient(900px 500px at 70% -10%,#13307a 0,#0a1440 45%,#060b24 100%);color:#e8eeff}' +
+          +export const ST = '.rm-vidbtn{position:absolute;top:8px;right:8px;z-index:5;min-height:30px;padding:0 10px;font-size:12px;border-radius:999px;background:rgba(0,0,0,.55)!important;color:#fff!important;border:1px solid rgba(255,255,255,.3)!important}@media(max-width:999px){#app.rm-st-on{position:fixed;inset:0;z-index:9100;max-width:none;margin:0;padding:0;overflow:hidden;background:radial-gradient(900px 500px at 70% -10%,#13307a 0,#0a1440 45%,#060b24 100%);color:#e8eeff}' +
+           '#app.rm-st-on .st{display:grid;height:100vh;height:100dvh;box-sizing:border-box;padding:8px 10px 0;gap:8px;grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-columns:minmax(0,1fr)}' +
+           '#app.rm-st-on .rm-body{display:contents}#app.rm-st-on .rm-top{grid-row:1;display:flex;align-items:center;gap:10px;padding:6px 10px;margin:0;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(110,150,255,.2);color:#fff}#app.rm-st-on .rm-top h1{font-size:16px;margin:0;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+           '#app.rm-st-on .rm-back{width:36px;height:36px;min-height:36px;border-radius:10px;background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.14)!important;color:#fff!important;font-size:22px;padding:0!important}' +
+          diff --git a/features/classroom-media.mjs b/features/classroom-media.mjs
+          index d32a9a8..a1b7673 100644
+          --- a/features/classroom-media.mjs
+          +++ b/features/classroom-media.mjs
+          @@ -50,7 +50,7 @@ export async function connect(sessionId, stage, host) {
+               room.on(RoomEvent.AudioPlaybackStatusChanged, () => { const b = stage.querySelector('[data-md="sound"]'); if (b) b.style.display = room.canPlaybackAudio ? "none" : "inline-block"; });
+               room.on(RoomEvent.Disconnected, () => { if (M.room === room && M.gen === gen) { M.room = null; M.sid = null; M.note = "Connection lost. Reconnecting…"; paint(); setTimeout(() => { if (M.gen === gen) { M.failAt = 0; connect(sessionId, stage, host).catch(() => {}); } }, 2500); } });
+               await room.connect(t.url, t.token);
+          -    M.room = room; M.role = t.role;
+          +    M.room = room; M.role = t.role; M.t0 = Date.now(); clearInterval(M.hb); M.hb = setInterval(flush, 60000);
+               M.note = host ? "You are live. Turn on your camera and microphone." : t.role === "speaker" ? "" : "Waiting for the lecturer's camera…";
+               if (t.role === "speaker") { try { await room.localParticipant.setMicrophoneEnabled(true); } catch (_) { M.note = "Allow the microphone to speak."; } }
+               if (!room.canPlaybackAudio) { const b = stage.querySelector('[data-md="sound"]'); if (b) b.style.display = "inline-block"; }
+          @@ -68,7 +68,19 @@ export async function connect(sessionId, stage, host) {
+               paint();
+             }
+           }
+          +// Report connected time so the admin can see how many free video minutes are used.
+          +function flush() {
+          +  if (!M.t0 || !M.sid) return;
+          +  const s = Math.round((Date.now() - M.t0) / 1000); M.t0 = Date.now();
+          +  if (s > 0) { try { api("/rest/v1/rpc/report_media_seconds", { m: "POST", body: { p_session: M.sid, p_seconds: Math.min(s, 300) } }).catch(() => {}); } catch (_) {} }
+          +}
+          +if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => {
+          +  clearTimeout(M.hidT);
+          +  // A student whose tab has been hidden for 2 minutes is dropped from the video room (saves minutes). The lecture screen reconnects when they come back.
+          +  if (document.hidden) M.hidT = setTimeout(() => { if (document.hidden && M.room && !M.host) disconnect(); }, 120000);
+          +});
+           export async function disconnect() {
+          +  flush(); clearInterval(M.hb); M.t0 = 0;
+             M.gen++;
+             const r = M.room; M.room = null; M.sid = null;
+             if (M.stage) { M.stage.querySelectorAll("video,audio").forEach((e) => e.remove()); M.stage.classList.remove("live"); }
+          @@ -94,7 +106,7 @@ export async function toggle(kind) {
+           }
+           export const revokeMedia = (sid, student) => call({ action: "revoke", session_id: sid, student_id: student }).catch(() => {});
+           export const endMedia = (sid) => call({ action: "end", session_id: sid }).catch(() => {});
+          -export const stageHtml = (host) => '<div id="rmStage" class="rm-stage"><div class="rm-vids"></div><div class="rm-note"></div>' +
+          +export const stageHtml = (host) => '<div id="rmStage" class="rm-stage"><div class="rm-vids"></div><div class="rm-note"></div>' + (host ? "" : '<button class="rm-md rm-vidbtn" data-rm="vid">Slides only (save data)</button>') +
+             '<div class="rm-ctl" style="display:none">' + (host ? '<button class="rm-md" data-md="cam">Camera</button><button class="rm-md" data-md="mic">Mic</button><button class="rm-md" data-md="screen">Share screen</button>' : "") + "</div>" +
+             '<button class="rm-md" data-md="sound" style="display:none">Tap to hear the lecture</button></div>';
+ 
+          diff --git a/features/classroom.mjs b/features/classroom.mjs
+          index ad67ea6..11097f3 100644
+          --- a/features/classroom.mjs
+          +++ b/features/classroom.mjs
+          @@ -65,7 +65,7 @@ async function studentHome() {
+           }
+ 
+           async function lectureView() {
+          -  const a = app(); stop(); a.classList.add("rm-st-on");
+          +  const a = app(); stop(); a.classList.add("rm-st-on"); R.slidesOnly = false; R.mediaOk = undefined;
+             a.innerHTML = '<div class="st">' + top("Lecture", "", true) + '<div class="rm-body"><div id="rmErr" class="rm-err"></div>' +
+               MD.stageHtml(false).replace('<div class="rm-vids">', SL.slideHtml(false) + '<div class="rm-vids">') +
+               '<div id="rmHand" class="rm-card"></div><div id="rmPoll"></div>' +
+          @@ -91,7 +91,15 @@ async function refreshLecture(first) {
+               const t = q(".rm-top h1"); if (t) t.textContent = (ses.courses ? ses.courses.code + " · " : "") + ses.topic;
+               const hd = q("#rmHand"); if (!hd) return;
+               SL.show(q("#rmStage"), ses);
+          -    if (ses.status === "live") { MD.connect(id, q("#rmStage"), false); MD.setSpeaking(perms.length > 0); } else MD.disconnect();
+          +    if (ses.status === "live") {
+          +      if (R.mediaOk === undefined || heavy) { try { const ms = await rpc("media_status", {}); R.mediaOk = !!ms.allowed; } catch (_) {} }
+          +      const noVid = R.slidesOnly || R.mediaOk === false;
+          +      if (noVid) {
+          +        MD.disconnect();
+          +        const nt = q("#rmStage .rm-note"); if (nt) nt.textContent = R.mediaOk === false ? "Live video is paused to stay inside this month's free limit. Slides, questions and polls still work." : "Slides only. Tap Watch live video to join the camera.";
+          +      } else { MD.connect(id, q("#rmStage"), false); MD.setSpeaking(perms.length > 0); }
+          +      const vb = q('[data-rm="vid"]'); if (vb) { vb.textContent = R.slidesOnly ? "Watch live video" : "Slides only (save data)"; vb.style.display = R.mediaOk === false ? "none" : ""; }
+          +    } else MD.disconnect();
+               if (ses.status !== "live") { hd.innerHTML = "<b>" + (ses.status === "ended" ? "This lecture has ended." : "The lecturer has not started yet.") + "</b>"; }
+               else if (perms.length) hd.innerHTML = '<div class="rm-ok"><b>You may speak</b><div class="rm-sub">The lecturer approved your turn until ' + E(clock(perms[0].expires_at)) + ".</div></div>";
+               else if (hands.length) hd.innerHTML = '<div class="rm-wait"><b>Your hand is raised</b><div class="rm-sub">' + (hands[0].status === "waiting" ? "Waiting for the lecturer to answer." : "Your turn has ended.") + '</div><button class="rm-btn ghost" data-rm="lower">Lower hand</button></div>';
+          @@ -255,6 +263,7 @@ async function act(btn) {
+               else if (a === "material") { const t = q("#rmMt").value.trim(), u = q("#rmMu").value.trim(); if (!t || !/^https:\/\//i.test(u)) throw new Error("Enter a title and a link starting with https://"); await api("/rest/v1/lecture_materials", { m: "POST", h: { Prefer: "return=minimal" }, body: { course_id: R.courseId, session_id: R.sid, title: t, url: u, uploaded_by: me() } }); q("#rmMt").value = ""; q("#rmMu").value = ""; err("Link shared."); }
+               else if (a === "raise") { await api("/rest/v1/hand_raises?session_id=eq." + R.sid + "&student_id=eq." + me() + "&status=in.(waiting,approved)", { m: "PATCH", h: { Prefer: "return=minimal" }, body: { status: "withdrawn" } }); await api("/rest/v1/hand_raises", { m: "POST", h: { Prefer: "return=minimal" }, body: { session_id: R.sid, student_id: me(), status: "waiting" } }); await refreshLecture(); }
+               else if (a === "lower") { await api("/rest/v1/hand_raises?session_id=eq." + R.sid + "&student_id=eq." + me() + "&status=in.(waiting,approved)", { m: "PATCH", h: { Prefer: "return=minimal" }, body: { status: "withdrawn" } }); await refreshLecture(); }
+          +    else if (a === "vid") { R.slidesOnly = !R.slidesOnly; await refreshLecture(); }
+               else if (a === "ask") { const v = q("#rmQtext").value.trim(); if (v) { await api("/rest/v1/class_questions", { m: "POST", h: { Prefer: "return=minimal" }, body: { session_id: R.sid, student_id: me(), body: v.slice(0, 500), anonymous: q("#rmAnon").checked } }); q("#rmQtext").value = ""; await refreshLecture(); } }
+               else if (a === "vote") { await api("/rest/v1/poll_responses", { m: "POST", h: { Prefer: "return=minimal" }, body: { poll_id: btn.dataset.poll, student_id: me(), choice: +btn.dataset.i } }); await refreshLecture(); }
+             } catch (e) { err(friendly(e)); } finally { R.busy = false; }
+          diff --git a/sw.js b/sw.js
+          index a247d9a..c046aa2 100644
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,4 +1,4 @@
+          -const V="fa-v83",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/avatar.mjs","/features/classroom.mjs","/features/classroom-media.mjs","/features/classroom-slides.mjs","/features/classroom-desk.mjs","/features/classroom-admin.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+          +const V="fa-v84",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/avatar.mjs","/features/classroom.mjs","/features/classroom-media.mjs","/features/classroom-slides.mjs","/features/classroom-desk.mjs","/features/classroom-admin.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+           self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
+           self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&k!==AUD).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+           async function ranged(req,res){const h=req.headers.get("range");if(!h)return res;const b=await res.arrayBuffer(),m=/bytes=(\d+)-(\d*)/.exec(h);if(!m)return res;const s=+m[1],e=m[2]?Math.min(+m[2],b.byteLength-1):b.byteLength-1;
+          UI1_PATCH_EOF
+          git apply --check /tmp/ui1.patch
+          git apply --index /tmp/ui1.patch
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | wc -l)" -eq 5
+          cp features/ui-shell.mjs /tmp/x.mjs; node --check /tmp/x.mjs
+          cp features/ai-tools.mjs /tmp/x.mjs; node --check /tmp/x.mjs; node --check features/ai-classroom.js
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-tutor-live.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node scripts/check-french-intelligence-core.mjs
+          node scripts/check-golden-v4.mjs
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
+          npx playwright install --with-deps chromium
+
+      - name: Generate isolated test runtime configuration
+        env:
+          FA_SUPABASE_URL: https://ci-placeholder.supabase.co
+          FA_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+        run: node scripts/build-runtime-config.mjs
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173 BASE_URL=http://127.0.0.1:4173
+          for s in check-ai-tools.browser check-ui-shell.browser check-tutor-live-engine.browser check-tutor-live.browser check-live-voice-browser check-app-hub.browser check-tutor-retry-browser check-dictionary-stage-a.browser check-french-intelligence.browser check-french-intelligence.ui-parity check-tutor-renderer check-dictionary-practice.browser check-dictionary-phrases.browser check-dictionary-pronunciation.browser check-dictionary-e1.browser check-dictionary-builtin-french.browser; do
+            echo "== $s"; node scripts/$s.mjs
+          done
+
+      - name: Commit and push to the same preview branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Slides-only mode, idle disconnect and video minutes counter'
+          git push origin HEAD:refs/heads/feat/academie-gemini-live
