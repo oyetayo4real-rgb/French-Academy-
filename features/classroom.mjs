@@ -65,7 +65,7 @@ async function studentHome() {
 }
 
 async function lectureView() {
-  const a = app(); stop(); a.classList.add("rm-st-on");
+  const a = app(); stop(); a.classList.add("rm-st-on"); R.slidesOnly = false; R.mediaOk = undefined;
   a.innerHTML = '<div class="st">' + top("Lecture", "", true) + '<div class="rm-body"><div id="rmErr" class="rm-err"></div>' +
     MD.stageHtml(false).replace('<div class="rm-vids">', SL.slideHtml(false) + '<div class="rm-vids">') +
     '<div id="rmHand" class="rm-card"></div><div id="rmPoll"></div>' +
@@ -91,7 +91,15 @@ async function refreshLecture(first) {
     const t = q(".rm-top h1"); if (t) t.textContent = (ses.courses ? ses.courses.code + " · " : "") + ses.topic;
     const hd = q("#rmHand"); if (!hd) return;
     SL.show(q("#rmStage"), ses);
-    if (ses.status === "live") { MD.connect(id, q("#rmStage"), false); MD.setSpeaking(perms.length > 0); } else MD.disconnect();
+    if (ses.status === "live") {
+      if (R.mediaOk === undefined || heavy) { try { const ms = await rpc("media_status", {}); R.mediaOk = !!ms.allowed; } catch (_) {} }
+      const noVid = R.slidesOnly || R.mediaOk === false;
+      if (noVid) {
+        MD.disconnect();
+        const nt = q("#rmStage .rm-note"); if (nt) nt.textContent = R.mediaOk === false ? "Live video is paused to stay inside this month's free limit. Slides, questions and polls still work." : "Slides only. Tap Watch live video to join the camera.";
+      } else { MD.connect(id, q("#rmStage"), false); MD.setSpeaking(perms.length > 0); }
+      const vb = q('[data-rm="vid"]'); if (vb) { vb.textContent = R.slidesOnly ? "Watch live video" : "Slides only (save data)"; vb.style.display = R.mediaOk === false ? "none" : ""; }
+    } else MD.disconnect();
     if (ses.status !== "live") { hd.innerHTML = "<b>" + (ses.status === "ended" ? "This lecture has ended." : "The lecturer has not started yet.") + "</b>"; }
     else if (perms.length) hd.innerHTML = '<div class="rm-ok"><b>You may speak</b><div class="rm-sub">The lecturer approved your turn until ' + E(clock(perms[0].expires_at)) + ".</div></div>";
     else if (hands.length) hd.innerHTML = '<div class="rm-wait"><b>Your hand is raised</b><div class="rm-sub">' + (hands[0].status === "waiting" ? "Waiting for the lecturer to answer." : "Your turn has ended.") + '</div><button class="rm-btn ghost" data-rm="lower">Lower hand</button></div>';
@@ -255,6 +263,7 @@ async function act(btn) {
     else if (a === "material") { const t = q("#rmMt").value.trim(), u = q("#rmMu").value.trim(); if (!t || !/^https:\/\//i.test(u)) throw new Error("Enter a title and a link starting with https://"); await api("/rest/v1/lecture_materials", { m: "POST", h: { Prefer: "return=minimal" }, body: { course_id: R.courseId, session_id: R.sid, title: t, url: u, uploaded_by: me() } }); q("#rmMt").value = ""; q("#rmMu").value = ""; err("Link shared."); }
     else if (a === "raise") { await api("/rest/v1/hand_raises?session_id=eq." + R.sid + "&student_id=eq." + me() + "&status=in.(waiting,approved)", { m: "PATCH", h: { Prefer: "return=minimal" }, body: { status: "withdrawn" } }); await api("/rest/v1/hand_raises", { m: "POST", h: { Prefer: "return=minimal" }, body: { session_id: R.sid, student_id: me(), status: "waiting" } }); await refreshLecture(); }
     else if (a === "lower") { await api("/rest/v1/hand_raises?session_id=eq." + R.sid + "&student_id=eq." + me() + "&status=in.(waiting,approved)", { m: "PATCH", h: { Prefer: "return=minimal" }, body: { status: "withdrawn" } }); await refreshLecture(); }
+    else if (a === "vid") { R.slidesOnly = !R.slidesOnly; await refreshLecture(); }
     else if (a === "ask") { const v = q("#rmQtext").value.trim(); if (v) { await api("/rest/v1/class_questions", { m: "POST", h: { Prefer: "return=minimal" }, body: { session_id: R.sid, student_id: me(), body: v.slice(0, 500), anonymous: q("#rmAnon").checked } }); q("#rmQtext").value = ""; await refreshLecture(); } }
     else if (a === "vote") { await api("/rest/v1/poll_responses", { m: "POST", h: { Prefer: "return=minimal" }, body: { poll_id: btn.dataset.poll, student_id: me(), choice: +btn.dataset.i } }); await refreshLecture(); }
   } catch (e) { err(friendly(e)); } finally { R.busy = false; }

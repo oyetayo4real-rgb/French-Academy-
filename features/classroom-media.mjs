@@ -50,7 +50,7 @@ export async function connect(sessionId, stage, host) {
     room.on(RoomEvent.AudioPlaybackStatusChanged, () => { const b = stage.querySelector('[data-md="sound"]'); if (b) b.style.display = room.canPlaybackAudio ? "none" : "inline-block"; });
     room.on(RoomEvent.Disconnected, () => { if (M.room === room && M.gen === gen) { M.room = null; M.sid = null; M.note = "Connection lost. Reconnecting…"; paint(); setTimeout(() => { if (M.gen === gen) { M.failAt = 0; connect(sessionId, stage, host).catch(() => {}); } }, 2500); } });
     await room.connect(t.url, t.token);
-    M.room = room; M.role = t.role;
+    M.room = room; M.role = t.role; M.t0 = Date.now(); clearInterval(M.hb); M.hb = setInterval(flush, 60000);
     M.note = host ? "You are live. Turn on your camera and microphone." : t.role === "speaker" ? "" : "Waiting for the lecturer's camera…";
     if (t.role === "speaker") { try { await room.localParticipant.setMicrophoneEnabled(true); } catch (_) { M.note = "Allow the microphone to speak."; } }
     if (!room.canPlaybackAudio) { const b = stage.querySelector('[data-md="sound"]'); if (b) b.style.display = "inline-block"; }
@@ -68,7 +68,19 @@ export async function connect(sessionId, stage, host) {
     paint();
   }
 }
+// Report connected time so the admin can see how many free video minutes are used.
+function flush() {
+  if (!M.t0 || !M.sid) return;
+  const s = Math.round((Date.now() - M.t0) / 1000); M.t0 = Date.now();
+  if (s > 0) { try { api("/rest/v1/rpc/report_media_seconds", { m: "POST", body: { p_session: M.sid, p_seconds: Math.min(s, 300) } }).catch(() => {}); } catch (_) {} }
+}
+if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => {
+  clearTimeout(M.hidT);
+  // A student whose tab has been hidden for 2 minutes is dropped from the video room (saves minutes). The lecture screen reconnects when they come back.
+  if (document.hidden) M.hidT = setTimeout(() => { if (document.hidden && M.room && !M.host) disconnect(); }, 120000);
+});
 export async function disconnect() {
+  flush(); clearInterval(M.hb); M.t0 = 0;
   M.gen++;
   const r = M.room; M.room = null; M.sid = null;
   if (M.stage) { M.stage.querySelectorAll("video,audio").forEach((e) => e.remove()); M.stage.classList.remove("live"); }
@@ -94,7 +106,7 @@ export async function toggle(kind) {
 }
 export const revokeMedia = (sid, student) => call({ action: "revoke", session_id: sid, student_id: student }).catch(() => {});
 export const endMedia = (sid) => call({ action: "end", session_id: sid }).catch(() => {});
-export const stageHtml = (host) => '<div id="rmStage" class="rm-stage"><div class="rm-vids"></div><div class="rm-note"></div>' +
+export const stageHtml = (host) => '<div id="rmStage" class="rm-stage"><div class="rm-vids"></div><div class="rm-note"></div>' + (host ? "" : '<button class="rm-md rm-vidbtn" data-rm="vid">Slides only (save data)</button>') +
   '<div class="rm-ctl" style="display:none">' + (host ? '<button class="rm-md" data-md="cam">Camera</button><button class="rm-md" data-md="mic">Mic</button><button class="rm-md" data-md="screen">Share screen</button>' : "") + "</div>" +
   '<button class="rm-md" data-md="sound" style="display:none">Tap to hear the lecture</button></div>';
 
