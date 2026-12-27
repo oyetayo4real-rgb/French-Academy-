@@ -1,0 +1,166 @@
+name: Admin reports and tools
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/reports1-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restyle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/academie-gemini-live
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = "b6521519e86020008c432c4f863e4559a2e234cd" || echo "NOTE: the branch has moved on since this change was prepared"
+          cat > /tmp/ui1.patch <<'UI1_PATCH_EOF'
+          diff --git a/features/classroom-admin.mjs b/features/classroom-admin.mjs
+          index 9c168a6..ad16803 100644
+          --- a/features/classroom-admin.mjs
+          +++ b/features/classroom-admin.mjs
+          @@ -19,6 +19,12 @@ export function init(ctx) {
+             });
+           }
+           export const isAdmin = () => { try { return !!(PROF && PROF.role === "admin"); } catch (_) { return false; } };
+          +const csvCell = (v) => { let s = String(v == null ? "" : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+          +function download(name, head, rows) {
+          +  const text = "\ufeff" + [head].concat(rows).map((r) => r.map(csvCell).join(",")).join("\r\n");
+          +  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+          +  const l = document.createElement("a"); l.href = url; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+          +}
+           const val = (id) => { const n = document.getElementById(id); return n ? n.value.trim() : ""; };
+ 
+           async function act(b) {
+          @@ -26,6 +32,15 @@ async function act(b) {
+             if (a === "open") return X.go(b.dataset.s, b.dataset.id);
+             if (a === "lectview") { X.R.asLect = true; return X.go("home"); }
+             if (a === "adminview") { X.R.asLect = false; return X.go("home"); }
+          +  if (a === "invite") { const m = await rpc("admin_invite_lecturer", { p_email: val("adInv") }); note(m, true); return adminView(); }
+          +  if (a === "active") { const ok = await rpc("admin_set_active", { p_email: val("adAcc"), p_active: b.dataset.on === "1" }); if (!ok) throw new Error("No account with that email."); note(b.dataset.on === "1" ? "Account reactivated." : "Account deactivated. They are signed out within an hour.", true); return; }
+          +  if (a === "dept-del") { if (confirm("Delete this department? Its courses stay, without a department.")) { await rpc("admin_delete_department", { p_dept: b.dataset.id }); return adminView(); } return; }
+          +  if (a === "enrol") { const m = await rpc("admin_enrol", { p_course: X.R.sid, p_email: val("adStu"), p_on: b.dataset.on !== "0" }); await courseView(); note(m, true); return; }
+          +  if (a === "unenrol") { await rpc("admin_enrol", { p_course: X.R.sid, p_email: b.dataset.email, p_on: false }); return courseView(); }
+          +  if (a === "csv-att") { const rows = await rpc("admin_attendance", { p_course: X.R.sid }); download("attendance.csv", ["Course", "Lecture", "Date", "Student", "Email", "Joined"], rows.map((r) => [r.code, r.topic, r.starts_at, r.student || "", r.email || "", r.joined_at || ""])); return note(rows.length + " rows downloaded.", true); }
+          +  if (a === "csv-stu") { const rows = await rpc("admin_course_students", { p_course: X.R.sid }); download("students.csv", ["Name", "Email", "Enrolled", "Lectures attended", "Lectures held"], rows.map((r) => [r.full_name, r.email, r.enrolled_at, r.attended, r.lectures])); return note(rows.length + " students downloaded.", true); }
+          +  if (a === "csave") { await rpc("admin_update_course", { p_course: X.R.sid, p_code: val("adEC"), p_title: val("adET"), p_department: val("adED") || null }); await courseView(); note("Course saved.", true); return; }
+          +  if (a === "cdel") { if (confirm("Delete this course with all its lectures, questions and attendance? This cannot be undone.")) { await rpc("admin_delete_course", { p_course: X.R.sid }); return X.go("home"); } return; }
+             if (a === "role") { const ok = await rpc("admin_set_role", { p_email: val("adEmail"), p_role: val("adRole") }); if (!ok) throw new Error("No account with that email."); note("Role updated.", true); return adminView(); }
+             if (a === "dept") { if (!val("adDept")) throw new Error("Type a department name."); await rpc("admin_create_department", { p_name: val("adDept") }); return adminView(); }
+             if (a === "course") {
+          @@ -71,8 +86,10 @@ export async function adminView() {
+                 '<button class="rm-btn" data-ad="course" style="margin-top:8px">Create course</button></div>';
+               h += '<div class="rm-card"><b>Add or remove a lecturer on a course</b><label class="rm-l" for="adACourse">Course</label><select class="rm-in" id="adACourse">' + opt(courses, (c) => c.code + " · " + c.title) + '</select><label class="rm-l" for="adALec">Lecturer</label><select class="rm-in" id="adALec">' + opt(lecs, (l) => l.full_name || l.email) + '</select><div class="rm-row" style="margin-top:8px"><button class="rm-btn" data-ad="assign" data-on="1">Assign</button><button class="rm-btn ghost" data-ad="assign" data-on="0">Remove</button></div>' +
+                 (asg.length ? '<div class="rm-sub" style="margin-top:8px">' + asg.length + " assignments in total.</div>" : "") + "</div>";
+          -    h += '<h2 class="rm-h2">Departments</h2><div class="rm-card">' + (depts.length ? depts.map((d) => '<span class="ad-chip">' + E(d.name) + "</span>").join("") : '<span class="rm-muted">None yet.</span>') + '<div class="rm-row" style="margin-top:8px"><input class="rm-in" id="adDept" placeholder="New department" style="flex:1"><button class="rm-btn" data-ad="dept">Add</button></div></div>';
+          +    h += '<h2 class="rm-h2">Departments</h2><div class="rm-card">' + (depts.length ? depts.map((d) => '<span class="ad-chip">' + E(d.name) + ' <button data-ad="dept-del" data-id="' + E(d.id) + '" aria-label="Delete department" style="all:unset;cursor:pointer;opacity:.7;padding:0 2px">&#10005;</button></span>').join("") : '<span class="rm-muted">None yet.</span>') + '<div class="rm-row" style="margin-top:8px"><input class="rm-in" id="adDept" placeholder="New department" style="flex:1"><button class="rm-btn" data-ad="dept">Add</button></div></div>';
+               h += '<h2 class="rm-h2">People</h2><div class="rm-card"><b>Change a role</b><div class="rm-sub">Type the account email. Roles: student, lecturer, admin.</div><input class="rm-in" id="adEmail" type="email" placeholder="email@example.com"><select class="rm-in" id="adRole"><option>student</option><option>lecturer</option><option>admin</option></select><button class="rm-btn" data-ad="role" style="margin-top:8px">Apply role</button></div>' +
+          +      '<div class="rm-card"><b>Invite a lecturer by email</b><div class="rm-sub">If they already have an account they become a lecturer now. Otherwise they become one when they sign up with that email.</div><input class="rm-in" id="adInv" type="email" placeholder="lecturer@example.com"><button class="rm-btn" data-ad="invite" style="margin-top:8px">Invite</button></div>' +
+          +      '<div class="rm-card"><b>Deactivate or reactivate an account</b><input class="rm-in" id="adAcc" type="email" placeholder="email@example.com"><div class="rm-row" style="margin-top:8px"><button class="rm-btn ghost" data-ad="active" data-on="0">Deactivate</button><button class="rm-btn ghost" data-ad="active" data-on="1">Reactivate</button></div></div>' +
+                 '<div class="rm-card">' + people.map((p) => '<div class="ad-prow"><span>' + E(p.full_name || p.email) + '</span><em>' + E(p.role) + "</em></div>").join("") + "</div>";
+               X.q("#adBody").outerHTML = '<div id="adBody">' + h + "</div>";
+             } catch (e) { X.q("#adBody").textContent = "Could not load: " + X.friendly(e); }
+          @@ -126,7 +143,7 @@ export async function courseView() {
+             const a = X.app(); X.stop(); const cid = X.R.sid, mine = X.lect() || isAdmin();
+             a.innerHTML = X.top("Course", "Modules and recordings", true) + '<div class="rm-body"><div id="adErr" class="rm-err"></div><div id="adBody" class="rm-muted">Loading…</div></div>';
+             try {
+          -    const [c, mods, ses] = await Promise.all([X.api("/rest/v1/courses?id=eq." + cid + "&select=code,title"), X.api("/rest/v1/course_modules?course_id=eq." + cid + "&select=id,title,position&order=position.asc,created_at.asc"),
+          +    const [c, mods, ses] = await Promise.all([X.api("/rest/v1/courses?id=eq." + cid + "&select=code,title,department_id"), X.api("/rest/v1/course_modules?course_id=eq." + cid + "&select=id,title,position&order=position.asc,created_at.asc"),
+                 X.api("/rest/v1/class_sessions?course_id=eq." + cid + "&select=id,topic,starts_at,ends_at,status,module_id,recording_url,recording_note&order=starts_at.asc&limit=200")]);
+               S.data = { mods, ses };
+               const t = X.q(".rm-top h1"); if (t && c[0]) t.textContent = c[0].code + " · " + c[0].title;
+          @@ -143,6 +160,14 @@ export async function courseView() {
+               if (loose.length) h += '<h2 class="rm-h2">' + (mods.length ? "Other lectures" : "Lectures") + "</h2>" + loose.map(card).join("");
+               if (!ses.length) h += '<div class="rm-card rm-muted">No lectures in this course yet.</div>';
+               if (X.lect()) h += '<div class="rm-card"><b>New module</b><div class="rm-row"><input class="rm-in" id="cmTitle" placeholder="e.g. Module 1 · Verbs" style="flex:1"><button class="rm-btn" data-ad="mod-add">Add</button></div></div>';
+          +    if (isAdmin()) {
+          +      const [studs, depts] = await Promise.all([X.rpc("admin_course_students", { p_course: cid }), X.api("/rest/v1/departments?select=id,name&order=name.asc")]);
+          +      const cur = c[0] || {};
+          +      h += '<h2 class="rm-h2">Students (' + studs.length + ')</h2><div class="rm-card">' + (studs.length ? studs.map((s) => '<div class="ad-prow"><span>' + E(s.full_name || s.email) + '<br><small class="rm-sub">' + E(s.attended) + " of " + E(s.lectures) + ' lectures</small></span><button class="rm-btn ghost" data-ad="unenrol" data-email="' + E(s.email) + '" style="min-height:32px;padding:0 10px;font-size:12px">Remove</button></div>').join("") : '<span class="rm-muted">No students yet.</span>') +
+          +        '<input class="rm-in" id="adStu" type="email" placeholder="Student email to enrol" style="margin-top:8px"><button class="rm-btn" data-ad="enrol" data-on="1" style="margin-top:8px">Enrol student</button></div>' +
+          +        '<div class="rm-card"><b>Reports</b><div class="rm-row" style="margin-top:8px"><button class="rm-btn" data-ad="csv-att">Attendance (CSV)</button><button class="rm-btn ghost" data-ad="csv-stu">Student list (CSV)</button></div></div>' +
+          +        '<div class="rm-card"><b>Edit course</b><div class="rm-row"><input class="rm-in" id="adEC" value="' + E(cur.code || "") + '" style="flex:1"><input class="rm-in" id="adET" value="' + E(cur.title || "") + '" style="flex:2"></div><label class="rm-l" for="adED">Department</label><select class="rm-in" id="adED"><option value="">None</option>' + depts.map((d) => '<option value="' + E(d.id) + '"' + (cur.department_id === d.id ? " selected" : "") + ">" + E(d.name) + "</option>").join("") + '</select><div class="rm-row" style="margin-top:8px"><button class="rm-btn" data-ad="csave">Save</button><button class="rm-btn ghost" data-ad="cdel" style="color:#ff8a8a!important">Delete course</button></div></div>';
+          +    }
+               X.q("#adBody").outerHTML = '<div id="adBody">' + h + "</div>";
+             } catch (e) { X.q("#adBody").textContent = "Could not load: " + X.friendly(e); }
+           }
+          diff --git a/sw.js b/sw.js
+          index c046aa2..45b8a0b 100644
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,4 +1,4 @@
+          -const V="fa-v84",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/avatar.mjs","/features/classroom.mjs","/features/classroom-media.mjs","/features/classroom-slides.mjs","/features/classroom-desk.mjs","/features/classroom-admin.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+          +const V="fa-v85",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/avatar.mjs","/features/classroom.mjs","/features/classroom-media.mjs","/features/classroom-slides.mjs","/features/classroom-desk.mjs","/features/classroom-admin.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+           self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
+           self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&k!==AUD).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+           async function ranged(req,res){const h=req.headers.get("range");if(!h)return res;const b=await res.arrayBuffer(),m=/bytes=(\d+)-(\d*)/.exec(h);if(!m)return res;const s=+m[1],e=m[2]?Math.min(+m[2],b.byteLength-1):b.byteLength-1;
+          UI1_PATCH_EOF
+          git apply --check /tmp/ui1.patch
+          git apply --index /tmp/ui1.patch
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | wc -l)" -eq 2
+          cp features/ui-shell.mjs /tmp/x.mjs; node --check /tmp/x.mjs
+          cp features/ai-tools.mjs /tmp/x.mjs; node --check /tmp/x.mjs; node --check features/ai-classroom.js
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-tutor-live.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node scripts/check-french-intelligence-core.mjs
+          node scripts/check-golden-v4.mjs
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
+          npx playwright install --with-deps chromium
+
+      - name: Generate isolated test runtime configuration
+        env:
+          FA_SUPABASE_URL: https://ci-placeholder.supabase.co
+          FA_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+        run: node scripts/build-runtime-config.mjs
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173 BASE_URL=http://127.0.0.1:4173
+          for s in check-ai-tools.browser check-ui-shell.browser check-tutor-live-engine.browser check-tutor-live.browser check-live-voice-browser check-app-hub.browser check-tutor-retry-browser check-dictionary-stage-a.browser check-french-intelligence.browser check-french-intelligence.ui-parity check-tutor-renderer check-dictionary-practice.browser check-dictionary-phrases.browser check-dictionary-pronunciation.browser check-dictionary-e1.browser check-dictionary-builtin-french.browser; do
+            echo "== $s"; node scripts/$s.mjs
+          done
+
+      - name: Commit and push to the same preview branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Admin attendance CSV, student lists, enrol, course edit, invites, deactivate'
+          git push origin HEAD:refs/heads/feat/academie-gemini-live
