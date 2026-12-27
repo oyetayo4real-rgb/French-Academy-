@@ -1,0 +1,303 @@
+name: Add Verb Sprint, Listening Challenge and Live Class Quiz
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/games2-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restyle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/academie-gemini-live
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = "19162ee5d0183a9017e97c7c491773f338ccbf85" || echo "NOTE: the branch has moved on since this change was prepared"
+          cat > /tmp/ui1.patch <<'UI1_PATCH_EOF'
+          diff --git a/features/classroom-quiz.mjs b/features/classroom-quiz.mjs
+          new file mode 100644
+          index 0000000..dc81973
+          --- /dev/null
+          +++ b/features/classroom-quiz.mjs
+          @@ -0,0 +1,55 @@
+          +// Live Class Quiz. The lecturer prepares multiple-choice questions, opens one at a time, closes it to reveal the answer.
+          +// Students answer on their phones; the correct answer stays on the server until the lecturer closes the question.
+          +// All access goes through RPCs (live_quiz_*), so students can never read a hidden answer.
+          +let C = null, SC = { n: -1, rows: [] }, tick = 0;
+          +const E = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+          +export function init(ctx) { C = ctx; }
+          +export const lectHtml = () => '<details id="rmQuizBox" style="margin-top:12px"><summary><b>Live quiz</b> <span class="rm-sub" id="rmQuizSum"></span></summary><div id="rmQuizL"></div>' +
+          +  '<div class="rm-sub" style="margin-top:8px">Add a question</div><input class="rm-in" id="rmQzP" maxlength="300" placeholder="Question">' +
+          +  [1, 2, 3, 4].map((i) => '<input class="rm-in" id="rmQzO' + i + '" maxlength="120" placeholder="Option ' + i + (i > 2 ? " (optional)" : "") + '">').join("") +
+          +  '<select class="rm-in" id="rmQzC"><option value="0">Correct: option 1</option><option value="1">Correct: option 2</option><option value="2">Correct: option 3</option><option value="3">Correct: option 4</option></select>' +
+          +  '<button class="rm-btn" data-qz="add">Save question</button><div id="rmQzNote" class="rm-sub"></div></details>';
+          +const note = (t) => { const n = document.getElementById("rmQzNote"); if (n) n.textContent = t || ""; };
+          +const bars = (x) => { const tot = (x.counts || []).reduce((a, b) => a + b, 0) || 1; return x.options.map((o, i) => '<div class="rm-sub">' + (i === x.correct ? "✓ " : "") + E(o) + " · " + ((x.counts || [])[i] || 0) + '</div><div style="height:6px;border-radius:4px;background:rgba(127,127,127,.25)"><i style="display:block;height:100%;width:' + Math.round(100 * ((x.counts || [])[i] || 0) / tot) + '%;background:' + (i === x.correct ? "#1c7c3f" : "#2457e6") + ';border-radius:4px"></i></div>').join(""); };
+          +const board = (rows) => rows.length ? '<div style="margin-top:8px"><b>Leaderboard</b>' + rows.map((r) => '<div class="rm-sub" style="' + (r.is_me ? "font-weight:700" : "") + '">' + r.rank + ". " + E(r.name) + " · " + r.points + " pts</div>").join("") + "</div>" : "";
+          +export async function paintLect() {
+          +  const L = document.getElementById("rmQuizL"); if (!L || !C) return;
+          +  const sid = C.sid(); if (!sid) return;
+          +  let list = []; try { list = await C.rpc("live_quiz_list", { p_session: sid }) || []; } catch (_) { return; }
+          +  const open = list.filter((x) => x.state === "open").length, S = document.getElementById("rmQuizSum"); if (S) S.textContent = list.length ? "(" + list.length + " question" + (list.length > 1 ? "s" : "") + (open ? ", 1 open" : "") + ")" : "";
+          +  let rows = []; if (list.some((x) => x.state === "closed")) { try { rows = await C.rpc("live_quiz_scores", { p_session: sid }) || []; } catch (_) {} }
+          +  L.innerHTML = list.map((x) => '<div class="rm-item"><div><b>' + x.qpos + ". " + E(x.prompt) + '</b> <span class="rm-sub">' + (x.state === "draft" ? "ready" : x.state === "open" ? "OPEN · " + x.answers + " answered" : "closed · " + x.answers + " answered") + "</span></div>" +
+          +    (x.state !== "draft" ? bars(x) : x.options.map((o, i) => '<div class="rm-sub">' + (i === x.correct ? "✓ " : "• ") + E(o) + "</div>").join("")) +
+          +    '<div class="rm-row" style="gap:6px;margin-top:6px">' + (x.state === "open" ? '<button class="rm-btn" data-qz="state" data-id="' + E(x.qid) + '" data-s="closed">Close and reveal</button>' : '<button class="rm-btn" data-qz="state" data-id="' + E(x.qid) + '" data-s="open">' + (x.state === "closed" ? "Open again" : "Open to students") + "</button>") +
+          +    '<button class="rm-btn ghost" data-qz="del" data-id="' + E(x.qid) + '">Delete</button></div></div>').join("") + board(rows);
+          +}
+          +export async function paintStudent() {
+          +  const B = document.getElementById("rmQuizBox"); if (!B || !C) return;
+          +  const sid = C.sid(); if (!sid) return; tick++;
+          +  let list = []; try { list = await C.rpc("live_quiz_list", { p_session: sid }) || []; } catch (_) { return; }
+          +  const open = list.find((x) => x.state === "open"), closed = list.filter((x) => x.state === "closed"), last = closed[closed.length - 1];
+          +  if (closed.length && (closed.length !== SC.n || tick % 4 === 0)) { try { SC = { n: closed.length, rows: await C.rpc("live_quiz_scores", { p_session: sid }) || [] }; } catch (_) {} }
+          +  let h = "";
+          +  if (open) h += '<div class="rm-card"><b>Live quiz</b><div style="margin:6px 0">' + E(open.prompt) + "</div>" + (open.my_choice == null
+          +    ? open.options.map((o, i) => '<button class="rm-opt" data-qz="ans" data-id="' + E(open.qid) + '" data-i="' + i + '">' + E(o) + "</button>").join("")
+          +    : '<div class="rm-sub">Your answer was sent: <b>' + E(open.options[open.my_choice]) + "</b>. Waiting for the lecturer to close the question.</div>") + "</div>";
+          +  else if (last) h += '<div class="rm-card"><b>Live quiz</b><div style="margin:6px 0">' + E(last.prompt) + '</div><div class="rm-sub">' + (last.my_choice == null ? "You did not answer. " : last.my_choice === last.correct ? "✅ Correct! " : "❌ Not this time. ") + "Answer: <b>" + E(last.options[last.correct]) + "</b></div></div>";
+          +  if (SC.rows.length && (open || last)) h += '<div class="rm-card"><b>Quiz leaderboard</b>' + board(SC.rows) + "</div>";
+          +  B.innerHTML = h;
+          +  const pb = document.getElementById("stPollN"); if (pb && open && open.my_choice == null) { pb.style.display = "inline-flex"; pb.textContent = "!"; }
+          +}
+          +document.addEventListener("click", async (e) => {
+          +  const b = e.target.closest && e.target.closest("[data-qz]"); if (!b || !C) return; const a = b.dataset.qz, sid = C.sid(); if (!sid) return;
+          +  try {
+          +    if (a === "add") {
+          +      const p = document.getElementById("rmQzP").value.trim(), opts = [1, 2, 3, 4].map((i) => document.getElementById("rmQzO" + i).value.trim()).filter(Boolean), c = +document.getElementById("rmQzC").value;
+          +      if (!p) throw new Error("Type the question."); if (opts.length < 2) throw new Error("Give at least 2 options.");
+          +      const full = [1, 2, 3, 4].map((i) => document.getElementById("rmQzO" + i).value.trim()); if (!full[c]) throw new Error("The correct option is empty.");
+          +      const idx = full.slice(0, c).filter(Boolean).length;
+          +      await C.rpc("live_quiz_add", { p_session: sid, p_prompt: p, p_options: opts, p_correct: idx });
+          +      ["rmQzP", "rmQzO1", "rmQzO2", "rmQzO3", "rmQzO4"].forEach((i) => { document.getElementById(i).value = ""; }); note("Saved."); await paintLect();
+          +    } else if (a === "state") { await C.rpc("live_quiz_set_state", { p_question: b.dataset.id, p_state: b.dataset.s }); await paintLect(); }
+          +    else if (a === "del") { if (confirm("Delete this question?")) { await C.rpc("live_quiz_delete", { p_question: b.dataset.id }); await paintLect(); } }
+          +    else if (a === "ans") { b.disabled = true; await C.rpc("live_quiz_answer", { p_question: b.dataset.id, p_choice: +b.dataset.i }); await paintStudent(); }
+          +  } catch (err) { if (a === "add") note(C.friendly(err)); else { await paintStudent().catch(() => {}); } }
+          +});
+          diff --git a/features/classroom.mjs b/features/classroom.mjs
+          index 11097f3..d71e7b3 100644
+          --- a/features/classroom.mjs
+          +++ b/features/classroom.mjs
+          @@ -5,6 +5,7 @@ import * as MD from "./classroom-media.mjs";
+           import * as SL from "./classroom-slides.mjs";
+           import * as DK from "./classroom-desk.mjs";
+           import * as AD from "./classroom-admin.mjs";
+          +import * as QZ from "./classroom-quiz.mjs";
+           const E = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+           const app = () => document.getElementById("app");
+           const q = (s) => app().querySelector(s);
+          @@ -68,7 +69,7 @@ async function lectureView() {
+             const a = app(); stop(); a.classList.add("rm-st-on"); R.slidesOnly = false; R.mediaOk = undefined;
+             a.innerHTML = '<div class="st">' + top("Lecture", "", true) + '<div class="rm-body"><div id="rmErr" class="rm-err"></div>' +
+               MD.stageHtml(false).replace('<div class="rm-vids">', SL.slideHtml(false) + '<div class="rm-vids">') +
+          -    '<div id="rmHand" class="rm-card"></div><div id="rmPoll"></div>' +
+          +    '<div id="rmHand" class="rm-card"></div><div id="rmPoll"><div id="rmQuizBox"></div><div id="rmPollBox"></div></div>' +
+               '<div class="rm-card" id="rmAskCard"><b>Ask a question</b><textarea class="rm-in" id="rmQtext" rows="2" maxlength="500" placeholder="Type your question"></textarea><label class="rm-chk"><input type="checkbox" id="rmAnon"> Ask anonymously</label><button class="rm-btn" data-rm="ask">Send question</button></div>' +
+               '<div id="rmQs"></div><div id="rmMat"></div></div>' + DK.stNav() + '</div>';
+             try { await rpc("join_class_session", { p_id: R.sid }); } catch (e) { err(friendly(e)); }
+          @@ -106,7 +107,7 @@ async function refreshLecture(first) {
+               else hd.innerHTML = '<div class="rm-row"><div style="flex:1"><b>Want to speak?</b><div class="rm-sub">The lecturer decides who gets the microphone.</div></div><button class="rm-btn" data-rm="raise">Raise hand</button></div>';
+               if (heavy) {
+               q("#rmQs").innerHTML = feed.length ? '<h2 class="rm-h2">Questions</h2>' + feed.map((x) => '<div class="rm-card"><div class="rm-sub">' + (x.mine ? "You" : E(x.author_name || "Anonymous")) + " · " + E(clock(x.created_at)) + "</div>" + E(x.body) + (x.answer ? '<div class="rm-answer"><b>Lecturer:</b> ' + E(x.answer) + "</div>" : "") + "</div>").join("") : "";
+          -    const pl = q("#rmPoll");
+          +    const pl = q("#rmPollBox");
+               if (polls.length) {
+                 const p = polls[0], mine = await api("/rest/v1/poll_responses?poll_id=eq." + p.id + "&student_id=eq." + me() + "&select=choice");
+                 pl.innerHTML = '<div class="rm-card"><b>Poll</b><div style="margin:6px 0">' + E(p.question) + "</div>" + (mine.length ? '<div class="rm-sub">Thanks, your answer was sent.</div>' : p.options.map((o, i) => '<button class="rm-opt" data-rm="vote" data-poll="' + E(p.id) + '" data-i="' + i + '">' + E(o) + "</button>").join("")) + "</div>";
+          @@ -114,6 +115,7 @@ async function refreshLecture(first) {
+               { const pb = q("#stPollN"); if (pb) { pb.style.display = polls.length ? "inline-flex" : "none"; pb.textContent = polls.length ? "1" : ""; } }
+               q("#rmMat").innerHTML = mats.length ? '<h2 class="rm-h2">Materials</h2>' + mats.map((m) => '<div class="rm-card"><a href="' + E(m.url) + '" target="_blank" rel="noopener">' + E(m.title) + "</a></div>").join("") : "";
+               }
+          +    QZ.paintStudent().catch(() => {});
+             } catch (e) { err(friendly(e)); }
+           }
+ 
+          @@ -150,7 +152,7 @@ async function controlView() {
+               '<div class="ca-main">' + MD.stageHtml(true).replace('<div class="rm-vids">', SL.slideHtml(true) + '<div class="rm-vids">') + '<div id="rmStats" class="rm-stats"></div>' +
+               SL.panelHtml() + '<div class="rm-card" id="rmQueueCard"><b>Speaking queue</b><div id="rmQueue" class="rm-muted">Loading…</div></div>' +
+               '<div class="rm-card" id="rmQCard"><b>Written questions</b><div id="rmQs" class="rm-muted"></div></div>' +
+          -    '<div class="rm-card" id="rmPollCard"><b>Live poll results</b><div id="rmPolls"></div><details id="rmPollNew"><summary>Launch a poll</summary><input class="rm-in" id="rmPq" placeholder="Question"><input class="rm-in" id="rmPo1" placeholder="Option 1"><input class="rm-in" id="rmPo2" placeholder="Option 2"><input class="rm-in" id="rmPo3" placeholder="Option 3 (optional)"><button class="rm-btn" data-rm="poll">Launch poll</button></details></div>' +
+          +    '<div class="rm-card" id="rmPollCard"><b>Live poll results</b><div id="rmPolls"></div><details id="rmPollNew"><summary>Launch a poll</summary><input class="rm-in" id="rmPq" placeholder="Question"><input class="rm-in" id="rmPo1" placeholder="Option 1"><input class="rm-in" id="rmPo2" placeholder="Option 2"><input class="rm-in" id="rmPo3" placeholder="Option 3 (optional)"><button class="rm-btn" data-rm="poll">Launch poll</button></details>' + QZ.lectHtml() + '</div>' +
+               '<div class="rm-card" id="rmShareCard"><b>Share with the class</b><textarea class="rm-in" id="rmAnn" rows="2" maxlength="1000" placeholder="Announcement"></textarea><button class="rm-btn" data-rm="announce">Post announcement</button><input class="rm-in" id="rmMt" placeholder="Material title" style="margin-top:10px"><input class="rm-in" id="rmMu" placeholder="https:// link" inputmode="url"><button class="rm-btn" data-rm="material">Share link</button></div>' +
+               '<div class="rm-card" id="rmResCard"><b>Resources shared</b><div id="rmRes" class="rm-muted">None yet.</div></div>' +
+               '<button class="rm-btn danger" id="rmEndBtn" data-rm="end" style="width:100%">End lecture for everyone</button></div>' +
+          @@ -211,6 +213,7 @@ async function refreshControl() {
+               q("#rmPolls").innerHTML = ph;
+               q("#rmEng").innerHTML = [["Attendees", att.length], ["Questions", qs.length], ["Poll responses", polls.length ? pollN : 0], ["Raised hands", hands.length], ["Speaking now", perms.length], ["Attendance", sd.enr ? Math.min(100, Math.round(att.length * 100 / sd.enr)) + "%" : "–"]].map((x) => '<div class="rm-stat"><b>' + x[1] + "</b><span>" + x[0] + "</span></div>").join("");
+               DK.paintMobile({ att, hands, qs, perms, enr: sd.enr, pollN: polls.length ? pollN : 0 });
+          +    QZ.paintLect().catch(() => {});
+             } catch (e) { err(friendly(e)); }
+           }
+ 
+          @@ -294,6 +297,7 @@ function start() {
+               if (b && view === "room" && app().contains(b)) { e.preventDefault(); act(b); }
+             });
+           }
+          +QZ.init({ rpc, friendly, sid: () => R.sid });
+           AD.init({ app, q, api, rpc, friendly, when, clock, top, go, lect, stop, R });
+           window.FARoomView = roomView;
+           window.FAOpenRoom = async () => {
+          diff --git a/features/games.mjs b/features/games.mjs
+          index d7e1683..9517af5 100644
+          --- a/features/games.mjs
+          +++ b/features/games.mjs
+          @@ -6,7 +6,9 @@ const GAMES = [
+             { id: "speed", i: "⚡", n: "Speed Quiz", d: "60 seconds. Build a streak for bonus points. 3 lives." },
+             { id: "scramble", i: "🔀", n: "Word Scramble", d: "Put the letters in the right order. 5 words." },
+             { id: "hangman", i: "🪢", n: "Hangman", d: "Guess the French word letter by letter." },
+          -  { id: "sentence", i: "🧱", n: "Sentence Builder", d: "Tap the words in the right order. 5 sentences." }
+          +  { id: "sentence", i: "🧱", n: "Sentence Builder", d: "Tap the words in the right order. 5 sentences." },
+          +  { id: "verbs", i: "🔤", n: "Verb Sprint", d: "Pick the right present-tense form. 12 questions." },
+          +  { id: "listen", i: "🎧", n: "Listening Challenge", d: "Listen to the word, then choose what you heard. 10 rounds." }
+           ];
+           let LIST = null, G = null, TIMER = null, BOARD = null;
+           const A = () => document.getElementById("app");
+          @@ -63,7 +65,7 @@ async function loadBoard() {
+           async function finish(game, score, extra) {
+             if (G && G.over) return; if (G) G.over = true;
+             stopTimer(); document.body.classList.remove("gm-play");
+          -  score = Math.max(0, Math.min({ match: 270, speed: 600, scramble: 100, hangman: 120, sentence: 100 }[game] || 100, Math.round(score)));
+          +  score = Math.max(0, Math.min({ match: 270, speed: 600, scramble: 100, hangman: 120, sentence: 100, verbs: 200, listen: 200 }[game] || 100, Math.round(score)));
+             const st = store(); st.best = st.best || {}; const prev = st.best[game] || 0; const isBest = score > prev; if (isBest) st.best[game] = score;
+             const k = weekKey(); st.week = st.week && st.week.k === k ? st.week : { k, pts: 0 }; st.week.pts += score; save(st);
+             const g = GAMES.find((x) => x.id === game);
+          @@ -201,7 +203,56 @@ async function sentence() {
+             next();
+           }
+ 
+          -const START = { match, speed, scramble, hangman, sentence };
+          +/* ---------- Verb Sprint ---------- */
+          +async function verbs() {
+          +  const M = await import("./french-conjugation-paradigms.mjs");
+          +  const names = Object.keys(M.VERB_PARADIGMS).filter((v) => M.VERIFIED_PARADIGMS.has(v));
+          +  const PS = ["je / j'", "tu", "il / elle / on", "nous", "vous", "ils / elles"];
+          +  G = { game: "verbs", score: 0, streak: 0, n: 0, right: 0 }; const N = 12;
+          +  const ask = () => {
+          +    if (G.n >= N) return finish("verbs", G.score, G.right + " of " + N + " correct.");
+          +    const v = names[rnd(names.length)], p = rnd(6), ans = M.VERB_PARADIGMS[v][p];
+          +    const pool = [...new Set(M.VERB_PARADIGMS[v].filter((f) => f !== ans).concat(names.filter((x) => x !== v).map((x) => M.VERB_PARADIGMS[x][p]).filter((f) => f !== ans)))];
+          +    const opts = shuffle([ans].concat(pick(M.VERB_PARADIGMS[v].filter((f) => f !== ans), 2), pick(pool, 3)).filter((f, i, a) => a.indexOf(f) === i)).slice(0, 4);
+          +    if (!opts.includes(ans)) opts[0] = ans;
+          +    G.q = { ans, opts: shuffle(opts) };
+          +    draw(top("Verb Sprint", "Question " + (G.n + 1) + " of " + N) + '<div class="gm-hud"><span>🔥 ' + G.streak + '</span><span><b>' + G.score + '</b> pts</span></div><div class="gm-q"><b>' + E(PS[p]) + ' ___</b> <span class="mu">(' + E(v) + ", present)</span></div>" +
+          +      '<div class="gm-opts">' + G.q.opts.map((o, i) => '<button class="gm-o" data-g="s" data-i="' + i + '">' + E(o) + "</button>").join("") + "</div>");
+          +  };
+          +  G.onTap = (i) => {
+          +    const q = G.q, ok = q.opts[i] === q.ans; G.n++;
+          +    document.querySelectorAll(".gm-o").forEach((b, k) => { b.disabled = true; if (q.opts[k] === q.ans) b.classList.add("good"); else if (k === i) b.classList.add("bad"); });
+          +    if (ok) { G.right++; G.streak++; G.score += 10 + (G.streak >= 3 ? 5 : 0); } else G.streak = 0;
+          +    setTimeout(ask, ok ? 350 : 900);
+          +  };
+          +  ask();
+          +}
+          +
+          +/* ---------- Listening Challenge ---------- */
+          +async function listen() {
+          +  const L = await words(); G = { game: "listen", score: 0, n: 0, right: 0 }; const N = 10;
+          +  const hasTts = (() => { try { return typeof speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined"; } catch (_) { return false; } })();
+          +  const ask = () => {
+          +    if (G.n >= N) return finish("listen", G.score, G.right + " of " + N + " correct.");
+          +    const it = L[rnd(L.length)], toEn = G.n % 2 === 0;
+          +    const opts = shuffle([it].concat(pick(L.filter((x) => x.w !== it.w && x.en !== it.en && x.w !== it.w), 3)));
+          +    G.q = { it, toEn, opts };
+          +    draw(top("Listening Challenge", "Round " + (G.n + 1) + " of " + N) + '<div class="gm-hud"><span><b>' + G.score + '</b> pts</span></div><div class="gm-q">' + (hasTts ? "Listen, then " : "") + (toEn ? "choose the meaning." : "choose the word you heard.") + '</div>' +
+          +      (hasTts ? '<div style="text-align:center;margin:8px 0 14px"><button class="gm-say" data-g="l-say" style="font-size:22px;padding:12px 22px">🔊 Play</button></div>' : '<div class="gm-q"><b>' + E(it.w) + '</b> <span class="mu">(sound is not available on this phone)</span></div>') +
+          +      '<div class="gm-opts">' + opts.map((o, i) => '<button class="gm-o" data-g="s" data-i="' + i + '">' + E(toEn ? o.en : o.w) + "</button>").join("") + "</div>");
+          +    if (hasTts) setTimeout(() => speak(it.w), 250);
+          +  };
+          +  G.onTap = (i) => {
+          +    if (i === "l-say") return speak(G.q.it.w);
+          +    const q = G.q, ok = q.opts[i].w === q.it.w; G.n++;
+          +    document.querySelectorAll(".gm-o").forEach((b, k) => { b.disabled = true; if (q.opts[k].w === q.it.w) b.classList.add("good"); else if (k === i) b.classList.add("bad"); });
+          +    if (ok) { G.right++; G.score += 15; }
+          +    setTimeout(ask, ok ? 500 : 1100);
+          +  };
+          +  ask();
+          +}
+          +
+          +const START = { match, speed, scramble, hangman, sentence, verbs, listen };
+           async function play(id) {
+             stopTimer(); draw(top("Loading…", "") + '<div class="mu" style="padding:16px">Getting the words ready…</div>');
+             try { await START[id](); } catch (e) { draw(top("Games", "") + '<div class="card err">Could not load the words. Check your connection and try again.</div>'); }
+          diff --git a/sw.js b/sw.js
+          index 591cb7d..03309b4 100644
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,4 +1,4 @@
+          -const V="fa-v86",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/avatar.mjs","/features/classroom.mjs","/features/classroom-media.mjs","/features/classroom-slides.mjs","/features/classroom-desk.mjs","/features/classroom-admin.mjs","/features/games.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+          +const V="fa-v87",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/avatar.mjs","/features/classroom.mjs","/features/classroom-media.mjs","/features/classroom-slides.mjs","/features/classroom-desk.mjs","/features/classroom-admin.mjs","/features/classroom-quiz.mjs","/features/games.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+           self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
+           self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&k!==AUD).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+           async function ranged(req,res){const h=req.headers.get("range");if(!h)return res;const b=await res.arrayBuffer(),m=/bytes=(\d+)-(\d*)/.exec(h);if(!m)return res;const s=+m[1],e=m[2]?Math.min(+m[2],b.byteLength-1):b.byteLength-1;
+          UI1_PATCH_EOF
+          git apply --check /tmp/ui1.patch
+          git apply --index /tmp/ui1.patch
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | wc -l)" -eq 4
+          cp features/ui-shell.mjs /tmp/x.mjs; node --check /tmp/x.mjs
+          cp features/ai-tools.mjs /tmp/x.mjs; node --check /tmp/x.mjs; node --check features/ai-classroom.js
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-tutor-live.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node scripts/check-french-intelligence-core.mjs
+          node scripts/check-golden-v4.mjs
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
+          npx playwright install --with-deps chromium
+
+      - name: Generate isolated test runtime configuration
+        env:
+          FA_SUPABASE_URL: https://ci-placeholder.supabase.co
+          FA_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+        run: node scripts/build-runtime-config.mjs
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173 BASE_URL=http://127.0.0.1:4173
+          for s in check-ai-tools.browser check-ui-shell.browser check-tutor-live-engine.browser check-tutor-live.browser check-live-voice-browser check-app-hub.browser check-tutor-retry-browser check-dictionary-stage-a.browser check-french-intelligence.browser check-french-intelligence.ui-parity check-tutor-renderer check-dictionary-practice.browser check-dictionary-phrases.browser check-dictionary-pronunciation.browser check-dictionary-e1.browser check-dictionary-builtin-french.browser; do
+            echo "== $s"; node scripts/$s.mjs
+          done
+
+      - name: Commit and push to the same preview branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Add Verb Sprint, Listening Challenge and the Live Class Quiz'
+          git push origin HEAD:refs/heads/feat/academie-gemini-live
