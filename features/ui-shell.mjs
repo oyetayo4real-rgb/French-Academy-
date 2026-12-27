@@ -244,13 +244,14 @@ function homeBlock() {
   tile("📖", "Dictionary", "Words, phrases", openDictionary);
   tile("🌐", "Translate", "French and English", () => openFeature("FAOpenDictionary"));
   tile("🤖", "AI tutor", "Ask, get corrected", () => openFeature("FAOpenTutor"));
+  tile("🎮", "Games", "Play, earn points", () => openFeature("FAOpenGames"));
+  tile("👥", "Classes", "Live lectures", () => setTab("classes"));
   root.appendChild(grid);
   root.appendChild(wotdBox());
   root.appendChild(weekBox());
   const chips = document.createElement("div"); chips.className = "fh-chips";
   const chip = (t, fn) => chips.appendChild(mkBtn("", t, fn));
   chip("🃏 Flashcards", () => clickId("hf"));
-  chip("👥 Classes", () => setTab("classes"));
   chip("🧭 All features", () => clickId("hhub"));
   root.appendChild(chips);
   return root;
