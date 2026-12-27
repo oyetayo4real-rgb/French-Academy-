@@ -5,6 +5,7 @@ import * as MD from "./classroom-media.mjs";
 import * as SL from "./classroom-slides.mjs";
 import * as DK from "./classroom-desk.mjs";
 import * as AD from "./classroom-admin.mjs";
+import * as QZ from "./classroom-quiz.mjs";
 const E = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const app = () => document.getElementById("app");
 const q = (s) => app().querySelector(s);
@@ -68,7 +69,7 @@ async function lectureView() {
   const a = app(); stop(); a.classList.add("rm-st-on"); R.slidesOnly = false; R.mediaOk = undefined;
   a.innerHTML = '<div class="st">' + top("Lecture", "", true) + '<div class="rm-body"><div id="rmErr" class="rm-err"></div>' +
     MD.stageHtml(false).replace('<div class="rm-vids">', SL.slideHtml(false) + '<div class="rm-vids">') +
-    '<div id="rmHand" class="rm-card"></div><div id="rmPoll"></div>' +
+    '<div id="rmHand" class="rm-card"></div><div id="rmPoll"><div id="rmQuizBox"></div><div id="rmPollBox"></div></div>' +
     '<div class="rm-card" id="rmAskCard"><b>Ask a question</b><textarea class="rm-in" id="rmQtext" rows="2" maxlength="500" placeholder="Type your question"></textarea><label class="rm-chk"><input type="checkbox" id="rmAnon"> Ask anonymously</label><button class="rm-btn" data-rm="ask">Send question</button></div>' +
     '<div id="rmQs"></div><div id="rmMat"></div></div>' + DK.stNav() + '</div>';
   try { await rpc("join_class_session", { p_id: R.sid }); } catch (e) { err(friendly(e)); }
@@ -106,7 +107,7 @@ async function refreshLecture(first) {
     else hd.innerHTML = '<div class="rm-row"><div style="flex:1"><b>Want to speak?</b><div class="rm-sub">The lecturer decides who gets the microphone.</div></div><button class="rm-btn" data-rm="raise">Raise hand</button></div>';
     if (heavy) {
     q("#rmQs").innerHTML = feed.length ? '<h2 class="rm-h2">Questions</h2>' + feed.map((x) => '<div class="rm-card"><div class="rm-sub">' + (x.mine ? "You" : E(x.author_name || "Anonymous")) + " · " + E(clock(x.created_at)) + "</div>" + E(x.body) + (x.answer ? '<div class="rm-answer"><b>Lecturer:</b> ' + E(x.answer) + "</div>" : "") + "</div>").join("") : "";
-    const pl = q("#rmPoll");
+    const pl = q("#rmPollBox");
     if (polls.length) {
       const p = polls[0], mine = await api("/rest/v1/poll_responses?poll_id=eq." + p.id + "&student_id=eq." + me() + "&select=choice");
       pl.innerHTML = '<div class="rm-card"><b>Poll</b><div style="margin:6px 0">' + E(p.question) + "</div>" + (mine.length ? '<div class="rm-sub">Thanks, your answer was sent.</div>' : p.options.map((o, i) => '<button class="rm-opt" data-rm="vote" data-poll="' + E(p.id) + '" data-i="' + i + '">' + E(o) + "</button>").join("")) + "</div>";
@@ -114,6 +115,7 @@ async function refreshLecture(first) {
     { const pb = q("#stPollN"); if (pb) { pb.style.display = polls.length ? "inline-flex" : "none"; pb.textContent = polls.length ? "1" : ""; } }
     q("#rmMat").innerHTML = mats.length ? '<h2 class="rm-h2">Materials</h2>' + mats.map((m) => '<div class="rm-card"><a href="' + E(m.url) + '" target="_blank" rel="noopener">' + E(m.title) + "</a></div>").join("") : "";
     }
+    QZ.paintStudent().catch(() => {});
   } catch (e) { err(friendly(e)); }
 }
 
@@ -150,7 +152,7 @@ async function controlView() {
     '<div class="ca-main">' + MD.stageHtml(true).replace('<div class="rm-vids">', SL.slideHtml(true) + '<div class="rm-vids">') + '<div id="rmStats" class="rm-stats"></div>' +
     SL.panelHtml() + '<div class="rm-card" id="rmQueueCard"><b>Speaking queue</b><div id="rmQueue" class="rm-muted">Loading…</div></div>' +
     '<div class="rm-card" id="rmQCard"><b>Written questions</b><div id="rmQs" class="rm-muted"></div></div>' +
-    '<div class="rm-card" id="rmPollCard"><b>Live poll results</b><div id="rmPolls"></div><details id="rmPollNew"><summary>Launch a poll</summary><input class="rm-in" id="rmPq" placeholder="Question"><input class="rm-in" id="rmPo1" placeholder="Option 1"><input class="rm-in" id="rmPo2" placeholder="Option 2"><input class="rm-in" id="rmPo3" placeholder="Option 3 (optional)"><button class="rm-btn" data-rm="poll">Launch poll</button></details></div>' +
+    '<div class="rm-card" id="rmPollCard"><b>Live poll results</b><div id="rmPolls"></div><details id="rmPollNew"><summary>Launch a poll</summary><input class="rm-in" id="rmPq" placeholder="Question"><input class="rm-in" id="rmPo1" placeholder="Option 1"><input class="rm-in" id="rmPo2" placeholder="Option 2"><input class="rm-in" id="rmPo3" placeholder="Option 3 (optional)"><button class="rm-btn" data-rm="poll">Launch poll</button></details>' + QZ.lectHtml() + '</div>' +
     '<div class="rm-card" id="rmShareCard"><b>Share with the class</b><textarea class="rm-in" id="rmAnn" rows="2" maxlength="1000" placeholder="Announcement"></textarea><button class="rm-btn" data-rm="announce">Post announcement</button><input class="rm-in" id="rmMt" placeholder="Material title" style="margin-top:10px"><input class="rm-in" id="rmMu" placeholder="https:// link" inputmode="url"><button class="rm-btn" data-rm="material">Share link</button></div>' +
     '<div class="rm-card" id="rmResCard"><b>Resources shared</b><div id="rmRes" class="rm-muted">None yet.</div></div>' +
     '<button class="rm-btn danger" id="rmEndBtn" data-rm="end" style="width:100%">End lecture for everyone</button></div>' +
@@ -211,6 +213,7 @@ async function refreshControl() {
     q("#rmPolls").innerHTML = ph;
     q("#rmEng").innerHTML = [["Attendees", att.length], ["Questions", qs.length], ["Poll responses", polls.length ? pollN : 0], ["Raised hands", hands.length], ["Speaking now", perms.length], ["Attendance", sd.enr ? Math.min(100, Math.round(att.length * 100 / sd.enr)) + "%" : "–"]].map((x) => '<div class="rm-stat"><b>' + x[1] + "</b><span>" + x[0] + "</span></div>").join("");
     DK.paintMobile({ att, hands, qs, perms, enr: sd.enr, pollN: polls.length ? pollN : 0 });
+    QZ.paintLect().catch(() => {});
   } catch (e) { err(friendly(e)); }
 }
 
@@ -294,6 +297,7 @@ function start() {
     if (b && view === "room" && app().contains(b)) { e.preventDefault(); act(b); }
   });
 }
+QZ.init({ rpc, friendly, sid: () => R.sid });
 AD.init({ app, q, api, rpc, friendly, when, clock, top, go, lect, stop, R });
 window.FARoomView = roomView;
 window.FAOpenRoom = async () => {

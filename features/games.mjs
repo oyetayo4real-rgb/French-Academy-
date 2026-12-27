@@ -6,7 +6,9 @@ const GAMES = [
   { id: "speed", i: "⚡", n: "Speed Quiz", d: "60 seconds. Build a streak for bonus points. 3 lives." },
   { id: "scramble", i: "🔀", n: "Word Scramble", d: "Put the letters in the right order. 5 words." },
   { id: "hangman", i: "🪢", n: "Hangman", d: "Guess the French word letter by letter." },
-  { id: "sentence", i: "🧱", n: "Sentence Builder", d: "Tap the words in the right order. 5 sentences." }
+  { id: "sentence", i: "🧱", n: "Sentence Builder", d: "Tap the words in the right order. 5 sentences." },
+  { id: "verbs", i: "🔤", n: "Verb Sprint", d: "Pick the right present-tense form. 12 questions." },
+  { id: "listen", i: "🎧", n: "Listening Challenge", d: "Listen to the word, then choose what you heard. 10 rounds." }
 ];
 let LIST = null, G = null, TIMER = null, BOARD = null;
 const A = () => document.getElementById("app");
@@ -63,7 +65,7 @@ async function loadBoard() {
 async function finish(game, score, extra) {
   if (G && G.over) return; if (G) G.over = true;
   stopTimer(); document.body.classList.remove("gm-play");
-  score = Math.max(0, Math.min({ match: 270, speed: 600, scramble: 100, hangman: 120, sentence: 100 }[game] || 100, Math.round(score)));
+  score = Math.max(0, Math.min({ match: 270, speed: 600, scramble: 100, hangman: 120, sentence: 100, verbs: 200, listen: 200 }[game] || 100, Math.round(score)));
   const st = store(); st.best = st.best || {}; const prev = st.best[game] || 0; const isBest = score > prev; if (isBest) st.best[game] = score;
   const k = weekKey(); st.week = st.week && st.week.k === k ? st.week : { k, pts: 0 }; st.week.pts += score; save(st);
   const g = GAMES.find((x) => x.id === game);
@@ -201,7 +203,56 @@ async function sentence() {
   next();
 }
 
-const START = { match, speed, scramble, hangman, sentence };
+/* ---------- Verb Sprint ---------- */
+async function verbs() {
+  const M = await import("./french-conjugation-paradigms.mjs");
+  const names = Object.keys(M.VERB_PARADIGMS).filter((v) => M.VERIFIED_PARADIGMS.has(v));
+  const PS = ["je / j'", "tu", "il / elle / on", "nous", "vous", "ils / elles"];
+  G = { game: "verbs", score: 0, streak: 0, n: 0, right: 0 }; const N = 12;
+  const ask = () => {
+    if (G.n >= N) return finish("verbs", G.score, G.right + " of " + N + " correct.");
+    const v = names[rnd(names.length)], p = rnd(6), ans = M.VERB_PARADIGMS[v][p];
+    const pool = [...new Set(M.VERB_PARADIGMS[v].filter((f) => f !== ans).concat(names.filter((x) => x !== v).map((x) => M.VERB_PARADIGMS[x][p]).filter((f) => f !== ans)))];
+    const opts = shuffle([ans].concat(pick(M.VERB_PARADIGMS[v].filter((f) => f !== ans), 2), pick(pool, 3)).filter((f, i, a) => a.indexOf(f) === i)).slice(0, 4);
+    if (!opts.includes(ans)) opts[0] = ans;
+    G.q = { ans, opts: shuffle(opts) };
+    draw(top("Verb Sprint", "Question " + (G.n + 1) + " of " + N) + '<div class="gm-hud"><span>🔥 ' + G.streak + '</span><span><b>' + G.score + '</b> pts</span></div><div class="gm-q"><b>' + E(PS[p]) + ' ___</b> <span class="mu">(' + E(v) + ", present)</span></div>" +
+      '<div class="gm-opts">' + G.q.opts.map((o, i) => '<button class="gm-o" data-g="s" data-i="' + i + '">' + E(o) + "</button>").join("") + "</div>");
+  };
+  G.onTap = (i) => {
+    const q = G.q, ok = q.opts[i] === q.ans; G.n++;
+    document.querySelectorAll(".gm-o").forEach((b, k) => { b.disabled = true; if (q.opts[k] === q.ans) b.classList.add("good"); else if (k === i) b.classList.add("bad"); });
+    if (ok) { G.right++; G.streak++; G.score += 10 + (G.streak >= 3 ? 5 : 0); } else G.streak = 0;
+    setTimeout(ask, ok ? 350 : 900);
+  };
+  ask();
+}
+
+/* ---------- Listening Challenge ---------- */
+async function listen() {
+  const L = await words(); G = { game: "listen", score: 0, n: 0, right: 0 }; const N = 10;
+  const hasTts = (() => { try { return typeof speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined"; } catch (_) { return false; } })();
+  const ask = () => {
+    if (G.n >= N) return finish("listen", G.score, G.right + " of " + N + " correct.");
+    const it = L[rnd(L.length)], toEn = G.n % 2 === 0;
+    const opts = shuffle([it].concat(pick(L.filter((x) => x.w !== it.w && x.en !== it.en && x.w !== it.w), 3)));
+    G.q = { it, toEn, opts };
+    draw(top("Listening Challenge", "Round " + (G.n + 1) + " of " + N) + '<div class="gm-hud"><span><b>' + G.score + '</b> pts</span></div><div class="gm-q">' + (hasTts ? "Listen, then " : "") + (toEn ? "choose the meaning." : "choose the word you heard.") + '</div>' +
+      (hasTts ? '<div style="text-align:center;margin:8px 0 14px"><button class="gm-say" data-g="l-say" style="font-size:22px;padding:12px 22px">🔊 Play</button></div>' : '<div class="gm-q"><b>' + E(it.w) + '</b> <span class="mu">(sound is not available on this phone)</span></div>') +
+      '<div class="gm-opts">' + opts.map((o, i) => '<button class="gm-o" data-g="s" data-i="' + i + '">' + E(toEn ? o.en : o.w) + "</button>").join("") + "</div>");
+    if (hasTts) setTimeout(() => speak(it.w), 250);
+  };
+  G.onTap = (i) => {
+    if (i === "l-say") return speak(G.q.it.w);
+    const q = G.q, ok = q.opts[i].w === q.it.w; G.n++;
+    document.querySelectorAll(".gm-o").forEach((b, k) => { b.disabled = true; if (q.opts[k].w === q.it.w) b.classList.add("good"); else if (k === i) b.classList.add("bad"); });
+    if (ok) { G.right++; G.score += 15; }
+    setTimeout(ask, ok ? 500 : 1100);
+  };
+  ask();
+}
+
+const START = { match, speed, scramble, hangman, sentence, verbs, listen };
 async function play(id) {
   stopTimer(); draw(top("Loading…", "") + '<div class="mu" style="padding:16px">Getting the words ready…</div>');
   try { await START[id](); } catch (e) { draw(top("Games", "") + '<div class="card err">Could not load the words. Check your connection and try again.</div>'); }
