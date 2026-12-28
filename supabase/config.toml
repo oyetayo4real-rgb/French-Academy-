@@ -9,3 +9,6 @@ verify_jwt = true
 
 [functions.live-room]
 verify_jwt = true
+
+[functions.library-feed]
+verify_jwt = false

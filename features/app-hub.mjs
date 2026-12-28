@@ -7,7 +7,8 @@ const SECTIONS = [
     { i: "❌", n: "Mistakes", d: "Replay the questions you got wrong.", act: { click: "hm" } },
     { i: "🔤", n: "Verb trainer", d: "Practise verb forms.", act: { click: "hv" } },
     { i: "📘", n: "Grammar", d: "A short guide to French grammar.", act: { click: "hg" } },
-    { i: "🎮", n: "Games", d: "Word Match, Speed Quiz, Scramble, Hangman and Sentence Builder. Earn points and climb your class leaderboard.", act: { click: "hgames" } }
+    { i: "🎮", n: "Games", d: "Word Match, Speed Quiz, Scramble, Hangman and Sentence Builder. Earn points and climb your class leaderboard.", act: { click: "hgames" } },
+    { i: "🎬", n: "Library", d: "French videos and podcasts that play inside the app, with speed control and resume.", act: { click: "hlib" } }
   ] },
   { t: "Parler et écouter", items: [
     { i: "🗣️", n: "Speaking lab", d: "Listen, repeat and practise speaking.", act: { click: "hs" } },
