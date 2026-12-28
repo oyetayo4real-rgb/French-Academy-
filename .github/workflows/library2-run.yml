@@ -1,0 +1,120 @@
+name: Library RFI news podcast in app
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/library2-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restyle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/academie-gemini-live
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = "35e29de5926bb8acb32e12ef3e68c3e023df6950" || echo "NOTE: the branch has moved on since this change was prepared"
+          base64 -d <<'UI1_PATCH_EOF' | gunzip > /tmp/ui1.patch
+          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
+          UI1_PATCH_EOF
+          git apply --check /tmp/ui1.patch
+          git apply --index /tmp/ui1.patch
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | wc -l)" -eq 3
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-tutor-live.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node scripts/check-french-intelligence-core.mjs
+          node scripts/check-golden-v4.mjs
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
+          npx playwright install --with-deps chromium
+
+      - name: Generate isolated test runtime configuration
+        env:
+          FA_SUPABASE_URL: https://ci-placeholder.supabase.co
+          FA_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+        run: node scripts/build-runtime-config.mjs
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173 BASE_URL=http://127.0.0.1:4173
+          for s in check-ai-tools.browser check-ui-shell.browser check-tutor-live-engine.browser check-tutor-live.browser check-live-voice-browser check-app-hub.browser check-tutor-retry-browser check-dictionary-stage-a.browser check-french-intelligence.browser check-french-intelligence.ui-parity check-tutor-renderer check-dictionary-practice.browser check-dictionary-phrases.browser check-dictionary-pronunciation.browser check-dictionary-e1.browser check-dictionary-builtin-french.browser; do
+            echo "== $s"; node scripts/$s.mjs
+          done
+
+      - name: Commit and push to the same preview branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Library: play RFI Journal en francais facile in the app'
+          git push origin HEAD:refs/heads/feat/academie-gemini-live
