@@ -1,0 +1,338 @@
+name: Add Library with in-app videos and podcast player
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/library1-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restyle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/academie-gemini-live
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = "90def6641d03e9cd03283ead5bd4742589c05512" || echo "NOTE: the branch has moved on since this change was prepared"
+          cat > /tmp/ui1.patch <<'UI1_PATCH_EOF'
+          diff --git a/features/app-hub.mjs b/features/app-hub.mjs
+          index 2839263..7fbf130 100644
+          --- a/features/app-hub.mjs
+          +++ b/features/app-hub.mjs
+          @@ -7,7 +7,8 @@ const SECTIONS = [
+               { i: "❌", n: "Mistakes", d: "Replay the questions you got wrong.", act: { click: "hm" } },
+               { i: "🔤", n: "Verb trainer", d: "Practise verb forms.", act: { click: "hv" } },
+               { i: "📘", n: "Grammar", d: "A short guide to French grammar.", act: { click: "hg" } },
+          -    { i: "🎮", n: "Games", d: "Word Match, Speed Quiz, Scramble, Hangman and Sentence Builder. Earn points and climb your class leaderboard.", act: { click: "hgames" } }
+          +    { i: "🎮", n: "Games", d: "Word Match, Speed Quiz, Scramble, Hangman and Sentence Builder. Earn points and climb your class leaderboard.", act: { click: "hgames" } },
+          +    { i: "🎬", n: "Library", d: "French videos and podcasts that play inside the app, with speed control and resume.", act: { click: "hlib" } }
+             ] },
+             { t: "Parler et écouter", items: [
+               { i: "🗣️", n: "Speaking lab", d: "Listen, repeat and practise speaking.", act: { click: "hs" } },
+          diff --git a/features/library.mjs b/features/library.mjs
+          new file mode 100644
+          index 0000000..462b5d8
+          --- /dev/null
+          +++ b/features/library.mjs
+          @@ -0,0 +1,122 @@
+          +// French Academy Library: videos and podcasts that play inside the app.
+          +// Videos use the official YouTube player (embedded). Podcasts play the publisher's own audio file in the app's player.
+          +// Nothing is copied or stored by us: we only link to and embed what publishers make available.
+          +const CHANNELS = [
+          +  { id: "UCK6TzBHhEUCKa6dgjlsVHEw", n: "Learn French with Alexa", lv: "A1-B1", d: "Friendly classroom-style lessons and interviews." },
+          +  { id: "UCEf0-WZoqYFzLZtx43KPvag", n: "Learn French with Vincent", lv: "A1-B1", d: "Clear lessons, dialogues and vocabulary." },
+          +  { id: "UCVgW9ZQaGBk6fsiPgE2mYDg", n: "Français avec Pierre", lv: "A1-C1", d: "Lessons spoken fully in French, all levels." },
+          +  { id: "UCoUWq2QawqdC3-nRXKk-JUw", n: "Easy French", lv: "B1-B2", d: "Street interviews with subtitles. Real spoken French." },
+          +  { id: "UC-ZFVrf5NVlmgZ0hItLT0pg", n: "Comme une Française", lv: "B1-C1", d: "Sound natural: culture, expressions, pronunciation." },
+          +  { id: "UCQpM25U6iqaRSO-SZxd5oDw", n: "Français Authentique", lv: "B1-C1", d: "Listening practice with clear, natural French." },
+          +  { id: "UCI4xp8qHD1MDErkqxb1dPbA", n: "innerFrench", lv: "B1-B2", d: "Intermediate topics, explained in French." }
+          +];
+          +const SHOWS = [
+          +  { id: "coffeebreak", n: "Coffee Break French", lv: "A1-B1", d: "Short lessons for beginners, taught in English and French." },
+          +  { id: "innerfrench", n: "InnerFrench", lv: "B1-B2", d: "Culture and society, spoken in French. Transcripts on innerfrench.com." }
+          +];
+          +const LINKS = [{ n: "Journal en français facile (RFI)", lv: "A2-B2", d: "10-minute daily news in easy French, with transcript and exercises.", u: "https://francaisfacile.rfi.fr/fr/" }];
+          +const FEED = () => (typeof SBURL !== "undefined" ? SBURL : "") + "/functions/v1/library-feed?feed=";
+          +const A = () => document.getElementById("app");
+          +const E = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+          +const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
+          +let TAB = "videos", LV = "all", SHOW = null, EPS = {}, VID = null;
+          +const levels = ["all", "A", "B", "C"];
+          +const lvMatch = (lv) => LV === "all" || lv.split("-").some((x) => x[0] === LV) || (LV === "B" && /A\d-C/.test(lv)) || (lv.includes("-") && lv.split("-")[0][0] <= LV && lv.split("-")[1][0] >= LV);
+          +// Turn a pasted YouTube link into an embed address (video, playlist, short or youtu.be link)
+          +export function embedFromLink(u) {
+          +  try {
+          +    const x = new URL(String(u).trim()); const h = x.hostname.replace(/^www\.|^m\./, "");
+          +    let v = null, l = x.searchParams.get("list");
+          +    if (h === "youtu.be") v = x.pathname.slice(1);
+          +    else if (h === "youtube.com" || h === "youtube-nocookie.com") { v = x.searchParams.get("v"); const m = x.pathname.match(/^\/(shorts|embed|live)\/([\w-]{6,})/); if (m) v = m[2]; }
+          +    else return null;
+          +    if (v && /^[\w-]{6,20}$/.test(v)) return "https://www.youtube-nocookie.com/embed/" + v + "?rel=0&playsinline=1" + (l && /^[\w-]+$/.test(l) ? "&list=" + l : "");
+          +    if (l && /^[\w-]+$/.test(l)) return "https://www.youtube-nocookie.com/embed/videoseries?list=" + l + "&rel=0&playsinline=1";
+          +  } catch (_) {}
+          +  return null;
+          +}
+          +const fmtT = (s) => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(r).padStart(2, "0"); };
+          +const dur = (d) => { if (!d) return ""; if (/^\d+$/.test(d)) return Math.round(+d / 60) + " min"; const p = d.split(":").map(Number); if (p.some(isNaN)) return ""; const s = p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + (p[1] || 0); return Math.max(1, Math.round(s / 60)) + " min"; };
+          +const top = (t, s) => '<div class="lb-top"><button class="g lb-back" data-lb="back" aria-label="Back">&#8249;</button><div><b>' + E(t) + '</b><div class="mu">' + E(s || "") + "</div></div></div>";
+          +
+          +export function hub() {
+          +  const a = A(); if (!a) return;
+          +  const last = LS.get("fa_lib_last", null);
+          +  let h = top("Library", "Videos and podcasts, played right here");
+          +  h += '<div class="lb-tabs"><button class="' + (TAB === "videos" ? "on" : "") + '" data-lb="tab" data-t="videos">🎬 Videos</button><button class="' + (TAB === "pods" ? "on" : "") + '" data-lb="tab" data-t="pods">🎧 Podcasts</button></div>';
+          +  h += '<div class="lb-chips">' + levels.map((l) => '<button class="' + (LV === l ? "on" : "") + '" data-lb="lv" data-l="' + l + '">' + (l === "all" ? "All levels" : l === "A" ? "Beginner (A)" : l === "B" ? "Intermediate (B)" : "Advanced (C)") + "</button>").join("") + "</div>";
+          +  if (last && last.audio && TAB === "pods") h += '<button class="lb-card" data-lb="resume"><span class="lb-ic">▶</span><span class="lb-tx"><b>Continue listening</b><small>' + E(last.title) + " · " + fmtT(LS.get("fa_lib_pos", {})[last.audio] || 0) + "</small></span></button>";
+          +  if (TAB === "videos") {
+          +    h += VID ? '<div class="lb-player"><iframe src="' + E(VID.src) + '" title="' + E(VID.n) + '" allow="accelerometer;autoplay;encrypted-media;picture-in-picture;fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="lb-row"><b>' + E(VID.n) + '</b>' + (VID.out ? ' <a class="lb-open" target="_blank" rel="noopener" href="' + E(VID.out) + '">Open on YouTube</a>' : "") + '</div><div class="mu" style="margin:2px 0 10px">If a video says it is unavailable here, its owner has blocked playing inside other apps. Tap "Open on YouTube".</div>' : "";
+          +    h += '<div class="lb-paste"><input id="lbLink" placeholder="Paste a YouTube link to watch it here" inputmode="url"><button data-lb="link">Watch</button></div><div class="mu" id="lbNote"></div>';
+          +    h += CHANNELS.filter((c) => lvMatch(c.lv)).map((c) => '<button class="lb-card" data-lb="chan" data-id="' + c.id + '"><span class="lb-ic">🎬</span><span class="lb-tx"><b>' + E(c.n) + '</b><small>' + E(c.d) + '</small></span><span class="lb-lv">' + c.lv + "</span></button>").join("") || '<div class="mu">No channels at this level yet.</div>';
+          +  } else if (SHOW) {
+          +    const s = SHOWS.find((x) => x.id === SHOW), eps = EPS[SHOW];
+          +    h += '<div class="lb-row"><button class="g" data-lb="shows">‹ All podcasts</button> <b>' + E(s.n) + "</b></div>";
+          +    h += !eps ? '<div class="mu" id="lbLoad">Loading episodes…</div>' : eps.error ? '<div class="mu">Could not load episodes right now. Check your internet and try again.</div>' :
+          +      eps.items.map((e, i) => '<button class="lb-card" data-lb="play" data-i="' + i + '"><span class="lb-ic">▶</span><span class="lb-tx"><b>' + E(e.title) + "</b><small>" + E([dur(e.duration), (e.date || "").slice(5, 16)].filter(Boolean).join(" · ")) + (LS.get("fa_lib_pos", {})[e.audio] ? " · resume " + fmtT(LS.get("fa_lib_pos", {})[e.audio]) : "") + "</small></span></button>").join("");
+          +  } else {
+          +    h += SHOWS.filter((c) => lvMatch(c.lv)).map((c) => '<button class="lb-card" data-lb="show" data-id="' + c.id + '"><span class="lb-ic">🎧</span><span class="lb-tx"><b>' + E(c.n) + '</b><small>' + E(c.d) + '</small></span><span class="lb-lv">' + c.lv + "</span></button>").join("");
+          +    h += LINKS.filter((c) => lvMatch(c.lv)).map((c) => '<a class="lb-card" target="_blank" rel="noopener" href="' + c.u + '"><span class="lb-ic">📰</span><span class="lb-tx"><b>' + E(c.n) + '</b><small>' + E(c.d) + ' Opens its own website.</small></span><span class="lb-lv">' + c.lv + "</span></a>").join("");
+          +  }
+          +  a.innerHTML = '<div class="lb">' + h + "</div>";
+          +}
+          +async function loadShow(id) {
+          +  SHOW = id; hub(); if (EPS[id] && !EPS[id].error) return;
+          +  try { const r = await fetch(FEED() + id); const j = await r.json(); EPS[id] = r.ok && j.items ? j : { error: true }; } catch (_) { EPS[id] = { error: true }; }
+          +  if (SHOW === id) hub();
+          +}
+          +
+          +/* ---------- audio player (lives outside #app so it keeps playing while you browse) ---------- */
+          +let AU = null, CUR = null; const SPEEDS = [0.75, 1, 1.25, 1.5];
+          +function mini() {
+          +  let m = document.getElementById("faMini"); if (m) return m;
+          +  m = document.createElement("div"); m.id = "faMini";
+          +  m.innerHTML = '<audio id="faAu" preload="metadata" playsinline></audio><div class="mn-t"><b id="mnT"></b><button data-mn="x" aria-label="Close player">✕</button></div><input id="mnS" type="range" min="0" max="1000" value="0" aria-label="Position"><div class="mn-c"><span id="mnP">0:00</span><button data-mn="b">⟲ 10</button><button class="mn-play" data-mn="pp" id="mnPP">▶</button><button data-mn="f">10 ⟳</button><button data-mn="sp" id="mnSp">1×</button><span id="mnD">0:00</span></div>';
+          +  document.body.appendChild(m); AU = m.querySelector("audio");
+          +  const save = () => { if (CUR && AU.currentTime > 2) { const p = LS.get("fa_lib_pos", {}); p[CUR.audio] = Math.floor(AU.currentTime); const ks = Object.keys(p); if (ks.length > 60) delete p[ks[0]]; LS.set("fa_lib_pos", p); } };
+          +  let t0 = 0;
+          +  AU.ontimeupdate = () => { const d = AU.duration || 0; document.getElementById("mnP").textContent = fmtT(AU.currentTime); document.getElementById("mnD").textContent = d && isFinite(d) ? fmtT(d) : ""; if (d && isFinite(d)) document.getElementById("mnS").value = Math.round(1000 * AU.currentTime / d); if (Date.now() - t0 > 4000) { t0 = Date.now(); save(); } };
+          +  AU.onpause = () => { document.getElementById("mnPP").textContent = "▶"; save(); }; AU.onplay = () => { document.getElementById("mnPP").textContent = "⏸"; };
+          +  AU.onended = () => { const p = LS.get("fa_lib_pos", {}); if (CUR) delete p[CUR.audio]; LS.set("fa_lib_pos", p); };
+          +  AU.onerror = () => { const t = document.getElementById("mnT"); if (t) t.textContent = "Could not play this episode. Check your internet."; };
+          +  m.querySelector("#mnS").oninput = (e) => { if (AU.duration) AU.currentTime = AU.duration * e.target.value / 1000; };
+          +  m.onclick = (e) => { const b = e.target.closest("[data-mn]"); if (!b) return; const k = b.dataset.mn;
+          +    if (k === "pp") AU.paused ? AU.play().catch(() => {}) : AU.pause(); else if (k === "b") AU.currentTime = Math.max(0, AU.currentTime - 10); else if (k === "f") AU.currentTime = Math.min(AU.duration || 1e9, AU.currentTime + 10);
+          +    else if (k === "sp") { const i = (SPEEDS.indexOf(AU.playbackRate) + 1) % SPEEDS.length; AU.playbackRate = SPEEDS[i]; LS.set("fa_lib_rate", SPEEDS[i]); b.textContent = SPEEDS[i] + "×"; }
+          +    else if (k === "x") { save(); AU.pause(); AU.removeAttribute("src"); AU.load(); CUR = null; m.remove(); document.body.classList.remove("lb-mini"); } };
+          +  window.addEventListener("pagehide", save);
+          +  return m;
+          +}
+          +export function playEpisode(ep) {
+          +  const m = mini(); CUR = ep; LS.set("fa_lib_last", { title: ep.title, audio: ep.audio, show: SHOW });
+          +  document.body.classList.add("lb-mini"); document.getElementById("mnT").textContent = ep.title;
+          +  AU.src = ep.audio; const r = LS.get("fa_lib_rate", 1); AU.playbackRate = r; document.getElementById("mnSp").textContent = r + "×";
+          +  const pos = LS.get("fa_lib_pos", {})[ep.audio] || 0; AU.addEventListener("loadedmetadata", () => { if (pos > 2 && pos < (AU.duration || 1e9) - 5) AU.currentTime = pos; }, { once: true });
+          +  AU.play().catch(() => {});
+          +}
+          +
+          +document.addEventListener("click", (e) => {
+          +  if (typeof view === "undefined" || view !== "library") return;
+          +  const b = e.target.closest("[data-lb]"); if (!b) return; const k = b.dataset.lb;
+          +  if (k === "back") { view = "home"; render(); }
+          +  else if (k === "tab") { TAB = b.dataset.t; SHOW = null; hub(); }
+          +  else if (k === "lv") { LV = b.dataset.l; hub(); }
+          +  else if (k === "chan") { const c = CHANNELS.find((x) => x.id === b.dataset.id); VID = { n: c.n, src: "https://www.youtube-nocookie.com/embed/videoseries?list=UU" + c.id.slice(2) + "&rel=0&playsinline=1", out: "https://www.youtube.com/channel/" + c.id }; hub(); window.scrollTo(0, 0); }
+          +  else if (k === "link") { const v = document.getElementById("lbLink").value, src = embedFromLink(v); if (!src) { document.getElementById("lbNote").textContent = "That is not a YouTube link. Paste a youtube.com or youtu.be link."; return; } VID = { n: "Your video", src, out: v.trim() }; hub(); window.scrollTo(0, 0); }
+          +  else if (k === "show") loadShow(b.dataset.id);
+          +  else if (k === "shows") { SHOW = null; hub(); }
+          +  else if (k === "play") playEpisode(EPS[SHOW].items[+b.dataset.i]);
+          +  else if (k === "resume") { const l = LS.get("fa_lib_last", null); if (l) playEpisode({ title: l.title, audio: l.audio }); }
+          +});
+          +window.FALibraryView = () => hub();
+          +window.FAOpenLibrary = () => { view = "library"; render(); };
+          +const css = document.createElement("style"); css.id = "faLibCss";
+          +css.textContent = '.lb{max-width:640px;margin:0 auto;padding:12px 12px 40px}body.lb-mini .lb{padding-bottom:150px}.lb-top{display:flex;align-items:center;gap:10px;margin-bottom:10px}.lb-back{width:40px;height:40px;font-size:24px;padding:0}' +
+          +  '.lb-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}.lb-tabs button,.lb-chips button{padding:10px;border-radius:12px;background:rgba(127,127,127,.12)!important;color:inherit!important;border:1px solid rgba(127,127,127,.3)!important}.lb-tabs button.on,.lb-chips button.on{background:#2457e6!important;color:#fff!important;border-color:#2457e6!important}' +
+          +  '.lb-chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px}.lb-chips button{white-space:nowrap;padding:6px 12px;font-size:13px}' +
+          +  '.lb-card{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin:8px 0;padding:12px;border-radius:14px;background:rgba(127,127,127,.1)!important;color:inherit!important;border:1px solid rgba(127,127,127,.25)!important;text-decoration:none;box-sizing:border-box}.lb-ic{font-size:26px}.lb-tx{flex:1;min-width:0}.lb-tx b{display:block;font-size:15.5px;overflow-wrap:anywhere}.lb-tx small{opacity:.75;font-size:12.5px}.lb-lv{font-size:11px;padding:2px 8px;border-radius:10px;background:rgba(36,87,230,.18);white-space:nowrap}' +
+          +  '.lb-player{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;margin:6px 0}.lb-player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}.lb-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0}.lb-open{font-size:13px;color:#8fb0ff}' +
+          +  '.lb-paste{display:flex;gap:8px;margin:8px 0}.lb-paste input{flex:1;min-width:0}' +
+          +  '#faMini{position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#12203f;color:#fff;padding:8px 12px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px rgba(0,0,0,.35)}#faMini .mn-t{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:13.5px}#faMini .mn-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#faMini button{background:rgba(255,255,255,.14)!important;color:#fff!important;border:0!important;border-radius:10px;padding:6px 10px;min-height:38px}#faMini input[type=range]{width:100%;margin:6px 0}#faMini .mn-c{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px}#faMini .mn-play{width:52px;height:44px;font-size:20px}';
+          +document.head.appendChild(css);
+          diff --git a/features/ui-shell.mjs b/features/ui-shell.mjs
+          index 4d3b165..31b5377 100644
+          --- a/features/ui-shell.mjs
+          +++ b/features/ui-shell.mjs
+          @@ -245,6 +245,7 @@ function homeBlock() {
+             tile("🌐", "Translate", "French and English", () => openFeature("FAOpenDictionary"));
+             tile("🤖", "AI tutor", "Ask, get corrected", () => openFeature("FAOpenTutor"));
+             tile("🎮", "Games", "Play, earn points", () => openFeature("FAOpenGames"));
+          +  tile("🎬", "Library", "Videos and podcasts", () => openFeature("FAOpenLibrary"));
+             tile("👥", "Classes", "Live lectures", () => setTab("classes"));
+             root.appendChild(grid);
+             root.appendChild(wotdBox());
+          diff --git a/index.html b/index.html
+          index 6f81603..3a9726a 100644
+          --- a/index.html
+          +++ b/index.html
+          @@ -157,7 +157,7 @@ function bindSound(){const o=el("tar"),m=h=>{if(o)o.innerHTML=h};
+           function home(){
+             const n=L.filter((_,i)=>levelDone(i)).length;
+             $.innerHTML=topbar()+`<h1>🇫🇷 Académie Française</h1><div class="mu">Learn French from A1 to C2 (CEFR, the framework behind the DELF/DALF diplomas). Pass every lesson test with ${PASS}% or more to unlock the next lesson and level.</div>
+          -  <div class="card"><b>${n} / ${L.length} levels completed</b> · 🔥 ${S.streak.n}-day streak<div class="bar"><i style="width:${n/L.length*100}%"></i></div></div><div class="card" style="display:flex;gap:8px"><button id="hf" style="flex:1">🃏 Flashcards (${due().length})</button><button class="g" id="hm" style="flex:1">❌ Mistakes (${S.miss.length})</button></div><div class="card" style="display:flex;gap:8px"><button class="g" id="hv" style="flex:1">🔤 Verb trainer</button><button class="g" id="hg" style="flex:1">📘 Grammar</button></div><div class="card"><button id="hgames" style="width:100%">🎮 Games · play, earn points, beat your class</button></div>${installCard()}${soundCard()}<div class="card"><button class="g" id="hfrenchint" style="width:100%">🧠 French Intelligence · No API key</button><p class="muted">Dictionary, contextual grammar, translation support and conjugation.</p></div><div class="card" style="display:flex;gap:8px"><button id="hs" style="flex:1">🗣️ Speaking lab</button></div><div class="card" style="display:flex;gap:8px"><button class="g" id="htutor" style="flex:1">🤖 AI French tutor</button><button class="g" id="hdict" style="flex:1">🌐 Translation</button></div>${classCards()}`+
+          +  <div class="card"><b>${n} / ${L.length} levels completed</b> · 🔥 ${S.streak.n}-day streak<div class="bar"><i style="width:${n/L.length*100}%"></i></div></div><div class="card" style="display:flex;gap:8px"><button id="hf" style="flex:1">🃏 Flashcards (${due().length})</button><button class="g" id="hm" style="flex:1">❌ Mistakes (${S.miss.length})</button></div><div class="card" style="display:flex;gap:8px"><button class="g" id="hv" style="flex:1">🔤 Verb trainer</button><button class="g" id="hg" style="flex:1">📘 Grammar</button></div><div class="card"><button id="hgames" style="width:100%">🎮 Games · play, earn points, beat your class</button></div><div class="card"><button id="hlib" style="width:100%">🎬 Library · French videos and podcasts</button></div>${installCard()}${soundCard()}<div class="card"><button class="g" id="hfrenchint" style="width:100%">🧠 French Intelligence · No API key</button><p class="muted">Dictionary, contextual grammar, translation support and conjugation.</p></div><div class="card" style="display:flex;gap:8px"><button id="hs" style="flex:1">🗣️ Speaking lab</button></div><div class="card" style="display:flex;gap:8px"><button class="g" id="htutor" style="flex:1">🤖 AI French tutor</button><button class="g" id="hdict" style="flex:1">🌐 Translation</button></div>${classCards()}`+
+             L.map((l,i)=>{const u=lvOpen(i),d=levelDone(i),ls=LS(l),pc=ls.filter((_,k)=>S.passed[key(i,k)]).length;return `<div class="card lv ${u?"":"lock"} ${d?"done":""}" data-i="${i}"><div class="b">${d?"✓":u?l.id:"🔒"}</div><div><b>${l.id} · ${l.name}</b> <span class="mu">(${l.en})</span><div class="mu">${l.goal}</div><div class="mu">${pc}/${ls.length} lessons passed${l.exam?" · exam "+(S.passed[l.id+"-exam"]?"✓":"pending"):""}</div></div></div>`}).join("")+
+             `<p class="mu"><button class="g" id="rs">Reset progress</button></p><p class="mu" style="text-align:center">Académie Française · version ${APP_VER}</p>`;
+             $.querySelectorAll(".lv").forEach(e=>e.onclick=()=>{const i=+e.dataset.i;if(!lvOpen(i)){alert("Pass every lesson test in the previous level to unlock this class.");return}cur=i;view="level";render()});
+          @@ -172,6 +172,7 @@ function home(){
+             el("htutor").onclick=openOptionalFeature("FAOpenTutor","AI French tutor");
+             el("hdict").onclick=openOptionalFeature("FAOpenDictionary","Dictionary & translation");
+             el("hgames").onclick=openOptionalFeature("FAOpenGames","Games");
+          +  el("hlib").onclick=openOptionalFeature("FAOpenLibrary","Library");
+             bindTop();bindClassCards();el("hs").onclick=()=>{stopPl();view="speak";render()};el("hf").onclick=()=>{fc=null;view="flash";render()};el("hm").onclick=()=>{ms=null;view="miss";render()};el("hv").onclick=()=>{vt.q=null;view="verbs";render()};el("hg").onclick=()=>{view="grammar";render()};bindSound();{const ti=el("tinst2");if(ti)ti.onclick=()=>{if(deferred){deferred.prompt();deferred=null}}}el("rs").onclick=()=>{if(confirm("Erase all progress?")){S={passed:{},best:{}};ens();save();render()}};
+           }
+           function levelView(){const l=L[cur];
+          @@ -243,7 +244,7 @@ function bindTest(){
+           }
+           function featureBridgeError(name){$.innerHTML=`<div class="card err" role="alert"><b>${name} could not open.</b><p>The feature script loaded without its view renderer. Refresh the page; if this continues, send support the message “feature renderer missing”.</p><button class="g" onclick="location.reload()">Refresh app</button></div>`}
+           window.FAExitFrenchIntelligence=()=>{view="home";render();};
+          -function render(keep){view==="home"?home():view==="level"?levelView():view==="exam"?examView():view==="flash"?flashView():view==="miss"?missView():view==="cert"?certView():view==="verbs"?verbView():view==="grammar"?grammarView():view==="auth"?authView():view==="acct"?acctView():view==="dash"?dashView():view==="cls"?classView():view==="studio"?studioView():view==="speak"?speakView():view==="tutor"?(typeof window.FATutorView==="function"?window.FATutorView():featureBridgeError("AI Tutor")):view==="dict"?(typeof window.FADictionaryView==="function"?window.FADictionaryView():featureBridgeError("Dictionary")):view==="privacy"?privacyView():view==="recs"?recsView():view==="call"?callView():view==="room"?(typeof window.FARoomView==="function"?window.FARoomView():featureBridgeError("Classroom")):view==="games"?(typeof window.FAGamesView==="function"?window.FAGamesView():featureBridgeError("Games")):view==="landing"?landingView():lesson();if(!keep)window.scrollTo(0,0)}
+          +function render(keep){view==="home"?home():view==="level"?levelView():view==="exam"?examView():view==="flash"?flashView():view==="miss"?missView():view==="cert"?certView():view==="verbs"?verbView():view==="grammar"?grammarView():view==="auth"?authView():view==="acct"?acctView():view==="dash"?dashView():view==="cls"?classView():view==="studio"?studioView():view==="speak"?speakView():view==="tutor"?(typeof window.FATutorView==="function"?window.FATutorView():featureBridgeError("AI Tutor")):view==="dict"?(typeof window.FADictionaryView==="function"?window.FADictionaryView():featureBridgeError("Dictionary")):view==="privacy"?privacyView():view==="recs"?recsView():view==="call"?callView():view==="room"?(typeof window.FARoomView==="function"?window.FARoomView():featureBridgeError("Classroom")):view==="games"?(typeof window.FAGamesView==="function"?window.FAGamesView():featureBridgeError("Games")):view==="library"?(typeof window.FALibraryView==="function"?window.FALibraryView():featureBridgeError("Library")):view==="landing"?landingView():lesson();if(!keep)window.scrollTo(0,0)}
+           const CAN=[["Greet people formally (vous) and informally (tu).","Say hello, good evening and goodbye at the right time of day.","Ask and answer “How are you?”."],["Count from 1 to 10.","Recognise the numbers 1–10 when you hear them.","Pronounce each number clearly."],["Name the main members of a family.","Say “my” correctly: mon / ma / mes.","Say what your family has (Nous avons…)."],["Order a drink or food politely with “Je voudrais”.","Use un / une / du correctly.","Ask for the bill."]];
+           L[0].lessons.forEach((x,k)=>x.can="<ul>"+CAN[k].map(c=>"<li>"+c+"</li>").join("")+"</ul>");
+           const EXC={"A1":{"listen":[["Quel est son prénom ?",["Julie","Lucie","Marie"],"Je m'appelle Julie."],["Quel âge a-t-elle ?",["18","19","20"],"J'ai dix-neuf ans."],["Where do they live?",["Paris","Marseille","Lyon"],"Nous habitons à Marseille."],["What does the person want?",["Water","Coffee","Bread"],"Je voudrais de l'eau, s'il vous plaît."],["Who is introduced?",["Brother and sister","Mother and father","Grandmother"],"Voici mon frère et ma sœur."]],"read":{"text":"Bonjour, je m'appelle Paul. J'ai vingt-deux ans. J'habite à Lyon avec ma sœur. Le matin, je prends un café et un croissant. J'aime le chocolat.","q":[["Where does Paul live?",["Paris","Lyon","Nice"]],["How old is Paul?",["22","12","20"]],["Who does he live with?",["his brother","his mother","his sister"]],["What does he have in the morning?",["bread and water","coffee and a croissant","an apple"]],["What does he like?",["chocolate","coffee","bread"]]]},"write":{"prompt":"Write 4–6 short sentences in French to introduce yourself to a new classmate: greet them, say your name and age, where you live, and one thing you like.","crit":["Greeting (bonjour / salut)","Says your name (je m'appelle / je suis)","Gives your age (… ans)","Says where you live (j'habite)","Says something you like (j'aime)"]},"speak":[["Greet your examiner and say your name.","Bonjour, je m'appelle Marie."],["Say how old you are.","J'ai vingt ans."],["Say where you live.","J'habite à Paris."],["Count from one to ten.","Un, deux, trois, quatre, cinq, six, sept, huit, neuf, dix."],["Order a coffee politely.","Je voudrais un café, s'il vous plaît."]]},"A2":{"listen":[["Listen and choose the meaning.",["A kilo of apples, please.","How much does it cost?","Can I pay by card?"],"Ça coûte combien ?"],["Listen and choose the meaning.",["Yesterday I worked all day.","We ate at the restaurant.","Here you are, that's twelve euros."],"Voilà, ça fait douze euros."],["Listen and choose the meaning.",["Tonight I am going to watch a film.","Tomorrow we are going to take the plane.","Last weekend they went to the beach."],"Ce soir, je vais regarder un film."],["Listen and choose the meaning.",["Take the second street on the left.","Turn right, then go straight ahead.","The bank is opposite the pharmacy."],"Tournez à droite, puis allez tout droit."],["Listen and choose the meaning.",["I am looking for a baguette.","How much does it cost?","The train leaves at nine thirty."],"Le train part à neuf heures trente."]],"read":{"text":"Salut Léa ! Samedi dernier, je suis allé au marché avec ma mère. Nous avons acheté des légumes et un kilo de pommes. Après, nous avons déjeuné au café. Dimanche, je vais visiter le musée avec des amis.","q":[["Where did he go last Saturday?",["to the museum","to the market","to the station"]],["What did they buy?",["bread and cheese","clothes","vegetables and apples"]],["Where did they have lunch?",["at a café","at home","at school"]],["Who did he go to the market with?",["a friend","his mother","his sister"]],["What will he do on Sunday?",["go to the beach","work","visit a museum"]]]},"write":{"prompt":"Write a message to a friend (6–8 sentences): say what you did last weekend (passé composé) and what you are going to do next weekend (futur proche).","crit":["Greeting (salut / bonjour / cher)","Passé composé (j'ai… / je suis… / nous avons…)","Futur proche (je vais / nous allons)","Time words (samedi, dimanche, hier, demain, week-end)","At least 40 words"]},"speak":[["Ask how much a kilo of apples costs.","Ça coûte combien, un kilo de pommes ?"],["Order a quantity at the market.","Je voudrais cent grammes de fromage, s'il vous plaît."],["Say what you did yesterday.","Hier, j'ai travaillé et j'ai mangé au restaurant."],["Say what you are going to do tomorrow.","Demain, je vais visiter le musée."],["Ask where the station is.","Excusez-moi, où est la gare ?"]]},"B1":{"listen":[["Listen and choose the meaning.",["It was raining when we arrived.","Every summer we used to go to my grandparents'.","I lost my camera during the trip."],"Chaque été, nous allions chez mes grands-parents."],["Listen and choose the meaning.",["In my opinion, remote work is very practical.","I think social media has advantages and disadvantages.","In the past, we didn't have mobile phones."],"Autrefois, on n'avait pas de téléphone portable."],["Listen and choose the meaning.",["I don't agree at all.","First we must think; then we can decide.","However, there are also risks."],"Je ne suis pas du tout d'accord."],["Listen and choose the meaning.",["Could you help me, please?","My suitcase hasn't arrived.","If I had more time, I would visit the region."],"Ma valise n'est pas arrivée."],["Listen and choose the meaning.",["When I was a child, I lived in the countryside.","Every summer we used to go to my grandparents'.","Next year I will travel to Africa."],"L'année prochaine, je voyagerai en Afrique."]],"read":{"text":"Chère Camille, je t'écris depuis Québec. Quand je suis arrivé, il neigeait, mais l'hôtel était chaleureux. Hier, j'ai visité la vieille ville, et ce soir, nous allons goûter une poutine. À mon avis, c'est une ville magnifique, cependant les hivers sont très froids. L'année prochaine, tu devrais venir avec moi !","q":[["Where is the writer?",["in Paris","in Lyon","in Quebec"]],["What was the weather on arrival?",["sunny","snowing","windy"]],["What did he do yesterday?",["visited the old town","went skiing","stayed at the hotel"]],["What does he think of the city?",["boring","magnificent, but winters are cold","too expensive"]],["What does he suggest to Camille?",["to write more","to buy a house","to come next year"]]]},"write":{"prompt":"Write an email (about 80 words) to a friend about a memorable trip: imparfait for background, passé composé for events, your opinion, and at least one connector (cependant, d'abord, ensuite, pourtant).","crit":["Imparfait (était, avait, habitais…)","Passé composé (j'ai… / je suis… / nous avons…)","Opinion (à mon avis / je pense que / je trouve que)","Connector (cependant, d'abord, ensuite, pourtant)","At least 60 words"]},"speak":[["Describe a childhood habit.","Quand j'étais enfant, j'allais chez mes grands-parents chaque été."],["Give your opinion about remote work.","À mon avis, le télétravail est très pratique."],["Disagree politely.","Je ne suis pas tout à fait d'accord avec toi."],["Ask to change a booking.","Je voudrais changer ma réservation, s'il vous plaît."],["Say what you would do with more time.","Si j'avais plus de temps, je voyagerais."]]},"B2":{"listen":[["Listen and choose the meaning.",["On the one hand technology makes life easier; on the other, it creates dependence.","Although people talk about it a lot, the problem persists.","I doubt that this solution is sufficient."],"Bien qu'on en parle beaucoup, le problème persiste."],["Listen and choose the meaning.",["I am writing to apply for the position of marketing manager.","Please find my CV attached.","In conclusion, it is essential that everyone takes part."],"En conclusion, il est essentiel que chacun participe."],["Listen and choose the meaning.",["The project, which we launched in March, exceeded our expectations.","I am available for an interview at your convenience.","Yours faithfully (formal closing)."],"Le projet, que nous avons lancé en mars, a dépassé nos attentes."],["Listen and choose the meaning.",["If the government had reacted earlier, the crisis would have been avoided.","This city was built in the nineteenth century.","Young people's use of screens keeps increasing."],"Cette ville a été construite au dix-neuvième siècle."],["Listen and choose the meaning.",["The government must act quickly.","Although people talk about it a lot, the problem persists.","Opinions differ on this question."],"Les avis divergent sur cette question."]],"read":{"text":"Depuis quelques années, le télétravail s'est imposé dans de nombreuses entreprises. Bien qu'il offre plus de flexibilité, certains salariés se sentent isolés. Selon une étude récente, les cadres dont l'entreprise organise des journées au bureau sont plus satisfaits. Il est donc essentiel que les employeurs trouvent un équilibre entre présence et autonomie.","q":[["What is the main topic?",["remote work","university fees","public transport"]],["What advantage is mentioned?",["higher salaries","flexibility","shorter days"]],["What problem do some employees feel?",["boredom","stress","isolation"]],["Who is more satisfied?",["managers whose company organises office days","people who never go to the office","new graduates"]],["What does the author conclude?",["remote work should end","employers should balance presence and autonomy","salaries must rise"]]]},"write":{"prompt":"Write an argumentative text (about 120 words): should universities offer more online courses? Give your opinion, one argument for and one against, and conclude.","crit":["Opinion (à mon avis / je pense que / selon moi)","Subjunctive trigger (il faut que, bien que, il est essentiel que…)","Contrast (d'une part… d'autre part, cependant, en revanche)","Conclusion (en conclusion, pour conclure, enfin)","At least 100 words"]},"speak":[["Give an opinion with one argument on screens in school.","À mon avis, les écrans aident à apprendre ; cependant, il faut que les élèves restent concentrés."],["Use “il faut que” in a sentence.","Il faut que nous agissions rapidement."],["Open a formal job application.","Je vous écris pour postuler au poste de responsable."],["Say a sentence in the passive.","Cette loi a été votée hier."],["Express a regret about the past.","Si j'avais su, je serais venu."]]},"C1":{"listen":[["Listen and choose the meaning.",["Insofar as resources are limited, they should be distributed fairly.","Be that as it may, it would be reductive to see it as a mere fad.","The result is a notable drop in productivity."],"Quoi qu'il en soit, il serait réducteur d'y voir un simple effet de mode."],["Listen and choose the meaning.",["This study aims to analyse the impact of globalisation on employment.","The author claims that language structures thought.","In other words, everything depends on the context."],"Autrement dit, tout dépend du contexte."],["Listen and choose the meaning.",["By working harder, she ended up succeeding.","The results, although encouraging, remain to be confirmed.","The implementation of this reform is drawing sharp criticism."],"En travaillant davantage, elle a fini par réussir."],["Listen and choose the meaning.",["It occurred to me that we could change approach.","I wouldn't want to butt in.","That goes without saying."],"Je ne voudrais pas mettre mon grain de sel."],["Listen and choose the meaning.",["It must be acknowledged that the situation has deteriorated.","Be that as it may, it would be reductive to see it as a mere fad.","I would like to thank you for having welcomed me."],"Je tiens à vous remercier de m'avoir accueilli."]],"read":{"text":"La question de l'authenticité à l'ère numérique divise les chercheurs. Certes, les réseaux sociaux permettent à chacun de s'exprimer ; il n'en demeure pas moins que cette visibilité encourage la mise en scène de soi. Dans la mesure où les algorithmes favorisent les contenus polarisants, le débat public s'en trouve appauvri. Force est de constater que les utilisateurs, en cherchant l'approbation, finissent par adopter des opinions qui ne sont pas les leurs.","q":[["What divides researchers?",["authenticity in the digital age","school reform","climate policy"]],["What positive point is conceded?",["lower prices","faster news","everyone can express themselves"]],["What does visibility encourage?",["self-staging","privacy","silence"]],["Why is public debate impoverished?",["too few users","algorithms favour polarising content","censorship"]],["What is observed about users?",["they stop posting","they avoid debate","seeking approval, they adopt opinions not their own"]]]},"write":{"prompt":"Write a structured essay (about 150 words): does social media improve or weaken public debate? Use a concession, cause and consequence, and a clear conclusion.","crit":["Concession (certes, il n'en demeure pas moins, quoi qu'il en soit)","Cause (dans la mesure où, d'autant que, puisque, car)","Consequence (par conséquent, il en résulte, c'est pourquoi)","Conclusion (en conclusion, en somme, en définitive)","At least 130 words"]},"speak":[["Introduce an observation formally.","Force est de constater que la situation a changé."],["Make a concession.","Certes, l'idée est séduisante ; il n'en demeure pas moins qu'elle est risquée."],["Report what someone said.","Il a dit qu'il avait déjà terminé."],["Use the gérondif.","En travaillant davantage, elle a réussi."],["Use an idiom.","Il pleut des cordes !"]]},"C2":{"listen":[["Listen and choose the meaning.",["Everything suggests the phenomenon is more complex than it appears.","Far from merely describing, the author questions the assumptions.","It is therefore appropriate to put these conclusions into perspective."],"Loin de se contenter de décrire, l'auteur interroge les présupposés."],["Listen and choose the meaning.",["He got up, opened the window and gazed at the sea.","She said not a word, but her look said a great deal.","All things considered, caution is called for."],"À tout prendre, la prudence s'impose."],["Listen and choose the meaning.",["Never had such music been heard.","No sooner had he finished than the crowd applauded.","Thus ends this tale."],"Jamais on n'avait entendu pareille musique."],["Listen and choose the meaning.",["Whoever meddles with it gets stung.","It's not bad at all (it's rather good).","It is better to think carefully before speaking."],"Ce n'est pas mal du tout."],["Listen and choose the meaning.",["It is not so much a matter of denying the obvious as of qualifying its scope.","Far from merely describing, the author questions the assumptions.","It's not that difficult."],"Ce n'est pas la mer à boire."]],"read":{"text":"Il serait tentant de n'y voir qu'une querelle de mots ; or, c'est bien la définition même de la liberté qui est en jeu. Loin de s'opposer frontalement, les deux thèses se répondent : l'une insiste sur l'autonomie de l'individu, l'autre sur les conditions sociales qui la rendent possible. Aussi convient-il, plutôt que de trancher, d'en éprouver la complémentarité.","q":[["What would be tempting?",["to see only a quarrel over words","to ignore the topic","to change the law"]],["What is really at stake?",["a legal reform","the definition of freedom","economic growth"]],["How are the two theses related?",["they are opposed","they are identical","they respond to each other"]],["What does one thesis stress?",["individual autonomy","state control","tradition"]],["What does the author recommend?",["choosing one thesis","testing their complementarity rather than choosing","ignoring both"]]]},"write":{"prompt":"Write a nuanced commentary (about 180 words) on the proverb « Les promesses n'engagent que ceux qui les croient ». Analyse its meaning, qualify it, and conclude, using at least one inversion.","crit":["Nuance (certes, toutefois, néanmoins, il convient de)","Inversion (aussi convient-il, peut-être est-ce, à peine…)","Precise structure (loin de, il ne s'agit pas tant, tout porte à croire)","Conclusion (en définitive, en somme, pour conclure)","At least 150 words"]},"speak":[["Nuance a claim.","Il ne s'agit pas tant de refuser que de nuancer."],["Use a litote.","Ce n'est pas mal du tout."],["Quote a proverb.","Qui s'y frotte s'y pique."],["Use an inversion.","Aussi convient-il d'être prudent."],["Summarise an argument in one sentence.","À tout prendre, la prudence s'impose."]]}};
+          @@ -832,7 +833,7 @@ function boot(){if("serviceWorker" in navigator&&/^https?:/.test(location.protoc
+             else if(guestOk()){view="home";render()}else{let seen=null;try{seen=localStorage.getItem("fa_seen")}catch(e){}view=seen?"auth":"landing";render()}}
+           boot();
+           
+          -</script><script type="module" src="/features/app-hub.mjs"></script><script type="module" src="/features/tutor-live.mjs"></script><script type="module" src="/features/ui-shell.mjs"></script><script type="module" src="/features/avatar.mjs"></script><script type="module" src="/features/classroom.mjs"></script><script type="module" src="/features/games.mjs"></script><script type="module" src="/features/ai-tools.mjs"></script><script type="module" src="/features/french-intelligence-compat.mjs"></script><script src="/features/ai-classroom.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>AI Tutor and Dictionary could not load their feature script. Please reload this page or open it in Chrome.</div>')"></script><script src="/features/live-voice.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>Live Conversation could not load its voice module. Please reload this page.</div>')"></script><footer id="lexique-credits" aria-labelledby="lexique-credits-title" style="box-sizing:border-box;max-width:1120px;width:calc(100% - 32px);margin:24px auto 36px;padding:18px 20px;border:1px solid rgba(127,127,127,.28);border-radius:14px;font-size:14px;line-height:1.6;color:inherit">
+          +</script><script type="module" src="/features/app-hub.mjs"></script><script type="module" src="/features/tutor-live.mjs"></script><script type="module" src="/features/ui-shell.mjs"></script><script type="module" src="/features/avatar.mjs"></script><script type="module" src="/features/classroom.mjs"></script><script type="module" src="/features/games.mjs"></script><script type="module" src="/features/library.mjs"></script><script type="module" src="/features/ai-tools.mjs"></script><script type="module" src="/features/french-intelligence-compat.mjs"></script><script src="/features/ai-classroom.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>AI Tutor and Dictionary could not load their feature script. Please reload this page or open it in Chrome.</div>')"></script><script src="/features/live-voice.js?v=gemini-startup-fix-20261210" onerror="document.getElementById('app').insertAdjacentHTML('afterbegin','<div class=&quot;card err&quot; role=&quot;alert&quot;>Live Conversation could not load its voice module. Please reload this page.</div>')"></script><footer id="lexique-credits" aria-labelledby="lexique-credits-title" style="box-sizing:border-box;max-width:1120px;width:calc(100% - 32px);margin:24px auto 36px;padding:18px 20px;border:1px solid rgba(127,127,127,.28);border-radius:14px;font-size:14px;line-height:1.6;color:inherit">
+             <h2 id="lexique-credits-title" style="font-size:1rem;margin:0 0 8px">Credits &amp; data licence</h2>
+             <p style="margin:0 0 8px">Vocabulary data adapted from <a href="https://www.lexique.org/" target="_blank" rel="noopener noreferrer">Lexique 3.83</a>, by Boris New and Christophe Pallier. Lexique-derived lexical data is licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)</a>.</p>
+             <p style="margin:0 0 8px">The built-in Stage A dictionary contains 3,000 imported lemmas with English glosses from the <a href="https://kaikki.org/dictionary/French/" target="_blank" rel="noopener noreferrer">kaikki.org French extract of English Wiktionary</a> (Wiktionary dump 2026-10-01; extract 2026-10-30). Entries are selected by Lexique 3.83 combined books-and-films lemma frequency, filtered to nouns, verbs, adjectives and adverbs, and marked as imported. Changes made: up to three English glosses per entry were cleaned of source markup and capped at 90 characters; selected feminine and plural forms were retained; no example sentences were imported. The adapted Wiktionary-derived data is shared under CC BY-SA 4.0 with source attribution, a licence link, modification notice and share-alike terms.</p>
+          diff --git a/supabase/config.toml b/supabase/config.toml
+          index 4b8de5a..49b25f2 100644
+          --- a/supabase/config.toml
+          +++ b/supabase/config.toml
+          @@ -9,3 +9,6 @@ verify_jwt = true
+           
+           [functions.live-room]
+           verify_jwt = true
+          +
+          +[functions.library-feed]
+          +verify_jwt = false
+          diff --git a/supabase/functions/library-feed/index.ts b/supabase/functions/library-feed/index.ts
+          new file mode 100644
+          index 0000000..a3a38eb
+          --- /dev/null
+          +++ b/supabase/functions/library-feed/index.ts
+          @@ -0,0 +1,33 @@
+          +// library-feed: returns the latest episodes of an allowlisted podcast feed as small JSON.
+          +// Public data only (no secrets, no user data). Browsers cannot read podcast feeds directly (CORS), so this reads them server-side.
+          +const FEEDS: Record<string, string> = {
+          +  innerfrench: "https://podcast.innerfrench.com/feed.xml",
+          +  coffeebreak: "https://feeds.acast.com/public/shows/47990e88-454b-4e3b-bf78-75a172c33184",
+          +};
+          +const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Content-Type": "application/json", "Cache-Control": "public, max-age=1800" };
+          +const cache = new Map<string, { t: number; body: string }>();
+          +const clean = (s: string) => s.replace(/<!\[CDATA\[|\]\]>/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/\s+/g, " ").trim();
+          +const tag = (x: string, t: string) => { const m = x.match(new RegExp("<" + t + "[^>]*>([\\s\\S]*?)</" + t + ">", "i")); return m ? clean(m[1]) : ""; };
+          +Deno.serve(async (req) => {
+          +  if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+          +  const id = new URL(req.url).searchParams.get("feed") || "";
+          +  const url = FEEDS[id];
+          +  if (!url) return new Response(JSON.stringify({ error: "unknown feed" }), { status: 404, headers: CORS });
+          +  const hit = cache.get(id);
+          +  if (hit && Date.now() - hit.t < 30 * 60 * 1000) return new Response(hit.body, { headers: CORS });
+          +  try {
+          +    const r = await fetch(url, { headers: { "User-Agent": "FrenchAcademyLibrary/1.0" } });
+          +    if (!r.ok) throw new Error("feed " + r.status);
+          +    const xml = await r.text();
+          +    const items = [...xml.matchAll(/<item[\s>][\s\S]*?<\/item>/gi)].slice(0, 25).map((m) => {
+          +      const x = m[0];
+          +      const enc = (x.match(/<enclosure[^>]*url="([^"]+)"/i) || [])[1] || "";
+          +      return { title: tag(x, "title"), date: tag(x, "pubDate"), audio: enc.replace(/^http:\/\//i, "https://").replace(/&amp;/g, "&"), duration: tag(x, "itunes:duration"), summary: tag(x, "description").slice(0, 280), link: tag(x, "link") };
+          +    }).filter((i) => i.audio && i.title);
+          +    const body = JSON.stringify({ feed: id, items });
+          +    cache.set(id, { t: Date.now(), body });
+          +    return new Response(body, { headers: CORS });
+          +  } catch (e) {
+          +    return new Response(JSON.stringify({ error: String((e as Error).message || e) }), { status: 502, headers: CORS });
+          +  }
+          +});
+          diff --git a/sw.js b/sw.js
+          index 03309b4..859711d 100644
+          --- a/sw.js
+          +++ b/sw.js
+          @@ -1,4 +1,4 @@
+          -const V="fa-v87",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/avatar.mjs","/features/classroom.mjs","/features/classroom-media.mjs","/features/classroom-slides.mjs","/features/classroom-desk.mjs","/features/classroom-admin.mjs","/features/classroom-quiz.mjs","/features/games.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+          +const V="fa-v88",AUD="fa-audio",CORE=["/","/index.html","/manifest.webmanifest","/icon-192.png","/icon-512.png","/icon-180.png","/icon-maskable-512.png","/features/french-intelligence-core-v1.mjs","/features/french-section12-rules.mjs","/features/french-intelligence-compat.mjs","/features/dictionary-rich-view.mjs","/features/dictionary-card.mjs","/features/dictionary-extended.mjs","/features/dictionary-pronunciation.mjs","/features/dictionary-practice.mjs","/features/app-hub.mjs","/data/dictionary/practice-fr.json","/features/french-data.mjs","/features/french-vocabulary-m1.mjs","/data/dictionary/common-3000.json","/data/dictionary/phrases-fr.json","/features/french-conjugation-paradigms.mjs","/features/ai-classroom.js","/features/ai-classroom.css","/features/live-voice.js","/features/tutor-live.mjs","/features/ui-shell.mjs","/features/avatar.mjs","/features/classroom.mjs","/features/classroom-media.mjs","/features/classroom-slides.mjs","/features/classroom-desk.mjs","/features/classroom-admin.mjs","/features/classroom-quiz.mjs","/features/games.mjs","/features/library.mjs","/features/ai-tools.mjs","/tests/reference/tense-reference.json","/tests/reference/lexique-tense-crosscheck.json","/tests/reference/lexique-tense-classification.json"];
+           self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
+           self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V&&k!==AUD).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+           async function ranged(req,res){const h=req.headers.get("range");if(!h)return res;const b=await res.arrayBuffer(),m=/bytes=(\d+)-(\d*)/.exec(h);if(!m)return res;const s=+m[1],e=m[2]?Math.min(+m[2],b.byteLength-1):b.byteLength-1;
+          UI1_PATCH_EOF
+          git apply --check /tmp/ui1.patch
+          git apply --index /tmp/ui1.patch
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | wc -l)" -eq 7
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-tutor-live.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node scripts/check-french-intelligence-core.mjs
+          node scripts/check-golden-v4.mjs
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
+          npx playwright install --with-deps chromium
+
+      - name: Generate isolated test runtime configuration
+        env:
+          FA_SUPABASE_URL: https://ci-placeholder.supabase.co
+          FA_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+        run: node scripts/build-runtime-config.mjs
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173 BASE_URL=http://127.0.0.1:4173
+          for s in check-ai-tools.browser check-ui-shell.browser check-tutor-live-engine.browser check-tutor-live.browser check-live-voice-browser check-app-hub.browser check-tutor-retry-browser check-dictionary-stage-a.browser check-french-intelligence.browser check-french-intelligence.ui-parity check-tutor-renderer check-dictionary-practice.browser check-dictionary-phrases.browser check-dictionary-pronunciation.browser check-dictionary-e1.browser check-dictionary-builtin-french.browser; do
+            echo "== $s"; node scripts/$s.mjs
+          done
+
+      - name: Commit and push to the same preview branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Add Library: in-app YouTube videos and podcast player with speed control and resume'
+          git push origin HEAD:refs/heads/feat/academie-gemini-live
