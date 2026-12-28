@@ -10,6 +10,7 @@ const CHANNELS = [
   { id: "UCI4xp8qHD1MDErkqxb1dPbA", n: "innerFrench", lv: "B1-B2", d: "Intermediate topics, explained in French." }
 ];
 const SHOWS = [
+  { id: "rfi", n: "Journal en français facile (RFI)", lv: "A2-B2", d: "Daily 10-minute world news in easy French. Play it here.", },
   { id: "coffeebreak", n: "Coffee Break French", lv: "A1-B1", d: "Short lessons for beginners, taught in English and French." },
   { id: "slowfrench", n: "Slow French Podcast", lv: "A1-B1", d: "Simple stories told slowly in French." },
   { id: "simplyfrench", n: "Simply French", lv: "A1-B1", d: "Everyday topics like routines, with clear speech." },
@@ -17,7 +18,7 @@ const SHOWS = [
   { id: "sidestories", n: "French Side Stories", lv: "B1-B2", d: "Intermediate French and tips from a native teacher." },
   { id: "innerfrench", n: "InnerFrench", lv: "B1-B2", d: "Culture and society, spoken in French. Transcripts on innerfrench.com." }
 ];
-const LINKS = [{ n: "Journal en français facile (RFI)", lv: "A2-B2", d: "10-minute daily news in easy French, with transcript and exercises.", u: "https://francaisfacile.rfi.fr/fr/" }];
+const LINKS = [];
 const FEED = () => (typeof SBURL !== "undefined" ? SBURL : "") + "/functions/v1/library-feed?feed=";
 const A = () => document.getElementById("app");
 const E = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

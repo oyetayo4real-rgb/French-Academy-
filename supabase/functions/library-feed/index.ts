@@ -8,6 +8,7 @@ const FEEDS: Record<string, string> = {
   slowfrench: "https://anchor.fm/s/10fe7b0c0/podcast/rss",
   gilles: "https://anchor.fm/s/ff03a354/podcast/rss",
   sidestories: "https://anchor.fm/s/10ed62a18/podcast/rss",
+  rfi: "https://apis.fle.rfi.fr/products/get_product/fle_getpodcast_by_nid_author_rfi?token_application=applepodcast_fle&program.entrepriseId=WBMZ39-FLE-FR-20220627",
   simplyfrench: "https://www.spreaker.com/show/7696301/episodes/feed",
 };
 const CHANNELS = new Set(["UCK6TzBHhEUCKa6dgjlsVHEw", "UCEf0-WZoqYFzLZtx43KPvag", "UCVgW9ZQaGBk6fsiPgE2mYDg", "UCoUWq2QawqdC3-nRXKk-JUw", "UC-ZFVrf5NVlmgZ0hItLT0pg", "UCQpM25U6iqaRSO-SZxd5oDw", "UCI4xp8qHD1MDErkqxb1dPbA"]);
