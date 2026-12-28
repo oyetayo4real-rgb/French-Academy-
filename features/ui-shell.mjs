@@ -246,6 +246,7 @@ function homeBlock() {
   tile("🤖", "AI tutor", "Ask, get corrected", () => openFeature("FAOpenTutor"));
   tile("🎮", "Games", "Play, earn points", () => openFeature("FAOpenGames"));
   tile("🎬", "Library", "Videos and podcasts", () => openFeature("FAOpenLibrary"));
+  tile("🗣️", "Speaking", "Pronunciation practice", () => openFeature("FAOpenSpeaking"));
   tile("👥", "Classes", "Live lectures", () => setTab("classes"));
   root.appendChild(grid);
   root.appendChild(wotdBox());

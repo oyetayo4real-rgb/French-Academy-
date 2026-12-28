@@ -3,7 +3,6 @@
 // Nothing is copied or stored by us: we only link to and embed what publishers make available.
 const CHANNELS = [
   { id: "UCK6TzBHhEUCKa6dgjlsVHEw", n: "Learn French with Alexa", lv: "A1-B1", d: "Friendly classroom-style lessons and interviews." },
-  { id: "UCEf0-WZoqYFzLZtx43KPvag", n: "Learn French with Vincent", lv: "A1-B1", d: "Clear lessons, dialogues and vocabulary." },
   { id: "UCVgW9ZQaGBk6fsiPgE2mYDg", n: "Français avec Pierre", lv: "A1-C1", d: "Lessons spoken fully in French, all levels." },
   { id: "UCoUWq2QawqdC3-nRXKk-JUw", n: "Easy French", lv: "B1-B2", d: "Street interviews with subtitles. Real spoken French." },
   { id: "UC-ZFVrf5NVlmgZ0hItLT0pg", n: "Comme une Française", lv: "B1-C1", d: "Sound natural: culture, expressions, pronunciation." },
@@ -12,6 +11,10 @@ const CHANNELS = [
 ];
 const SHOWS = [
   { id: "coffeebreak", n: "Coffee Break French", lv: "A1-B1", d: "Short lessons for beginners, taught in English and French." },
+  { id: "slowfrench", n: "Slow French Podcast", lv: "A1-B1", d: "Simple stories told slowly in French." },
+  { id: "simplyfrench", n: "Simply French", lv: "A1-B1", d: "Everyday topics like routines, with clear speech." },
+  { id: "duolingo", n: "Duolingo French Podcast", lv: "A2-B2", d: "True stories told in French, with English help." },
+  { id: "sidestories", n: "French Side Stories", lv: "B1-B2", d: "Intermediate French and tips from a native teacher." },
   { id: "innerfrench", n: "InnerFrench", lv: "B1-B2", d: "Culture and society, spoken in French. Transcripts on innerfrench.com." }
 ];
 const LINKS = [{ n: "Journal en français facile (RFI)", lv: "A2-B2", d: "10-minute daily news in easy French, with transcript and exercises.", u: "https://francaisfacile.rfi.fr/fr/" }];
@@ -19,7 +22,7 @@ const FEED = () => (typeof SBURL !== "undefined" ? SBURL : "") + "/functions/v1/
 const A = () => document.getElementById("app");
 const E = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
-let TAB = "videos", LV = "all", SHOW = null, EPS = {}, VID = null;
+let TAB = "videos", LV = "all", SHOW = null, EPS = {}, VID = null, CHAN = null, VIDS = {};
 const levels = ["all", "A", "B", "C"];
 const lvMatch = (lv) => LV === "all" || lv.split("-").some((x) => x[0] === LV) || (LV === "B" && /A\d-C/.test(lv)) || (lv.includes("-") && lv.split("-")[0][0] <= LV && lv.split("-")[1][0] >= LV);
 // Turn a pasted YouTube link into an embed address (video, playlist, short or youtu.be link)
@@ -48,8 +51,15 @@ export function hub() {
   if (last && last.audio && TAB === "pods") h += '<button class="lb-card" data-lb="resume"><span class="lb-ic">▶</span><span class="lb-tx"><b>Continue listening</b><small>' + E(last.title) + " · " + fmtT(LS.get("fa_lib_pos", {})[last.audio] || 0) + "</small></span></button>";
   if (TAB === "videos") {
     h += VID ? '<div class="lb-player"><iframe src="' + E(VID.src) + '" title="' + E(VID.n) + '" allow="accelerometer;autoplay;encrypted-media;picture-in-picture;fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="lb-row"><b>' + E(VID.n) + '</b>' + (VID.out ? ' <a class="lb-open" target="_blank" rel="noopener" href="' + E(VID.out) + '">Open on YouTube</a>' : "") + '</div><div class="mu" style="margin:2px 0 10px">If a video says it is unavailable here, its owner has blocked playing inside other apps. Tap "Open on YouTube".</div>' : "";
+    if (CHAN) {
+      const c = CHANNELS.find((x) => x.id === CHAN), v = VIDS[CHAN];
+      h += '<div class="lb-row"><button class="g" data-lb="chans">‹ All channels</button> <b>' + E(c.n) + "</b></div>";
+      h += !v ? '<div class="mu">Loading videos…</div>' : v.error ? '<div class="mu">Could not load videos right now. Check your internet and try again.</div>' : !v.videos.length ? '<div class="mu">No videos that can play inside the app right now. <a class="lb-open" target="_blank" rel="noopener" href="https://www.youtube.com/channel/' + c.id + '">Open the channel on YouTube</a></div>' :
+        v.videos.map((x) => '<button class="lb-vid" data-lb="vid" data-v="' + E(x.id) + '"><img loading="lazy" alt="" src="https://i.ytimg.com/vi/' + E(x.id) + '/mqdefault.jpg"><span>' + E(x.title) + "</span></button>").join("");
+    } else {
     h += '<div class="lb-paste"><input id="lbLink" placeholder="Paste a YouTube link to watch it here" inputmode="url"><button data-lb="link">Watch</button></div><div class="mu" id="lbNote"></div>';
     h += CHANNELS.filter((c) => lvMatch(c.lv)).map((c) => '<button class="lb-card" data-lb="chan" data-id="' + c.id + '"><span class="lb-ic">🎬</span><span class="lb-tx"><b>' + E(c.n) + '</b><small>' + E(c.d) + '</small></span><span class="lb-lv">' + c.lv + "</span></button>").join("") || '<div class="mu">No channels at this level yet.</div>';
+    }
   } else if (SHOW) {
     const s = SHOWS.find((x) => x.id === SHOW), eps = EPS[SHOW];
     h += '<div class="lb-row"><button class="g" data-lb="shows">‹ All podcasts</button> <b>' + E(s.n) + "</b></div>";
@@ -60,6 +70,11 @@ export function hub() {
     h += LINKS.filter((c) => lvMatch(c.lv)).map((c) => '<a class="lb-card" target="_blank" rel="noopener" href="' + c.u + '"><span class="lb-ic">📰</span><span class="lb-tx"><b>' + E(c.n) + '</b><small>' + E(c.d) + ' Opens its own website.</small></span><span class="lb-lv">' + c.lv + "</span></a>").join("");
   }
   a.innerHTML = '<div class="lb">' + h + "</div>";
+}
+async function loadChan(id) {
+  CHAN = id; hub(); if (VIDS[id] && !VIDS[id].error) return;
+  try { const r = await fetch(FEED().replace("feed=", "channel=") + id); const j = await r.json(); if (r.ok && j.videos) j.videos = j.videos.filter((v) => !/#shorts/i.test(v.title)); VIDS[id] = r.ok && j.videos ? j : { error: true }; } catch (_) { VIDS[id] = { error: true }; }
+  if (CHAN === id) hub();
 }
 async function loadShow(id) {
   SHOW = id; hub(); if (EPS[id] && !EPS[id].error) return;
@@ -102,7 +117,9 @@ document.addEventListener("click", (e) => {
   if (k === "back") { view = "home"; render(); }
   else if (k === "tab") { TAB = b.dataset.t; SHOW = null; hub(); }
   else if (k === "lv") { LV = b.dataset.l; hub(); }
-  else if (k === "chan") { const c = CHANNELS.find((x) => x.id === b.dataset.id); VID = { n: c.n, src: "https://www.youtube-nocookie.com/embed/videoseries?list=UU" + c.id.slice(2) + "&rel=0&playsinline=1", out: "https://www.youtube.com/channel/" + c.id }; hub(); window.scrollTo(0, 0); }
+  else if (k === "chan") loadChan(b.dataset.id);
+  else if (k === "chans") { CHAN = null; hub(); }
+  else if (k === "vid") { const x = VIDS[CHAN].videos.find((y) => y.id === b.dataset.v); VID = { n: x.title, src: "https://www.youtube-nocookie.com/embed/" + x.id + "?rel=0&playsinline=1&autoplay=1", out: "https://www.youtube.com/watch?v=" + x.id }; hub(); window.scrollTo(0, 0); }
   else if (k === "link") { const v = document.getElementById("lbLink").value, src = embedFromLink(v); if (!src) { document.getElementById("lbNote").textContent = "That is not a YouTube link. Paste a youtube.com or youtu.be link."; return; } VID = { n: "Your video", src, out: v.trim() }; hub(); window.scrollTo(0, 0); }
   else if (k === "show") loadShow(b.dataset.id);
   else if (k === "shows") { SHOW = null; hub(); }
@@ -117,6 +134,6 @@ css.textContent = '.lb{max-width:640px;margin:0 auto;padding:12px 12px 40px}body
   '.lb-chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px}.lb-chips button{white-space:nowrap;padding:6px 12px;font-size:13px}' +
   '.lb-card{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin:8px 0;padding:12px;border-radius:14px;background:rgba(127,127,127,.1)!important;color:inherit!important;border:1px solid rgba(127,127,127,.25)!important;text-decoration:none;box-sizing:border-box}.lb-ic{font-size:26px}.lb-tx{flex:1;min-width:0}.lb-tx b{display:block;font-size:15.5px;overflow-wrap:anywhere}.lb-tx small{opacity:.75;font-size:12.5px}.lb-lv{font-size:11px;padding:2px 8px;border-radius:10px;background:rgba(36,87,230,.18);white-space:nowrap}' +
   '.lb-player{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;margin:6px 0}.lb-player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}.lb-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0}.lb-open{font-size:13px;color:#8fb0ff}' +
-  '.lb-paste{display:flex;gap:8px;margin:8px 0}.lb-paste input{flex:1;min-width:0}' +
+  '.lb-vid{display:flex;gap:10px;align-items:center;width:100%;text-align:left;margin:6px 0;padding:6px;border-radius:12px;background:rgba(127,127,127,.1)!important;color:inherit!important;border:1px solid rgba(127,127,127,.25)!important;box-sizing:border-box}.lb-vid img{width:112px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;flex:none;background:#000}.lb-vid span{font-size:13.5px;overflow-wrap:anywhere}.lb-paste{display:flex;gap:8px;margin:8px 0}.lb-paste input{flex:1;min-width:0}' +
   '#faMini{position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#12203f;color:#fff;padding:8px 12px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px rgba(0,0,0,.35)}#faMini .mn-t{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:13.5px}#faMini .mn-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#faMini button{background:rgba(255,255,255,.14)!important;color:#fff!important;border:0!important;border-radius:10px;padding:6px 10px;min-height:38px}#faMini input[type=range]{width:100%;margin:6px 0}#faMini .mn-c{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px}#faMini .mn-play{width:52px;height:44px;font-size:20px}';
 document.head.appendChild(css);
