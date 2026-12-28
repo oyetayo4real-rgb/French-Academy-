@@ -1,0 +1,8 @@
+name: speak1 (retired, does nothing)
+on:
+  workflow_dispatch:
+jobs:
+  noop:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "retired"
