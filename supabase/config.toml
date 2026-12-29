@@ -12,3 +12,6 @@ verify_jwt = true
 
 [functions.library-feed]
 verify_jwt = false
+
+[functions.library-transcript]
+verify_jwt = true
