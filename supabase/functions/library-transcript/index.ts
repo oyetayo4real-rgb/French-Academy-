@@ -17,7 +17,7 @@ async function dbPut(id: string, kind: string, segments: unknown, quiz: unknown)
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function chat(key: string, system: string, user: string) {
   let err = "";
-  for (const model of [(Deno.env.get("GROQ_MODEL") || "").trim() || "openai/gpt-oss-120b", "llama-3.3-70b-versatile"]) {
+  for (const model of [(Deno.env.get("GROQ_MODEL") || "").trim() || "openai/gpt-oss-120b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"]) {
     for (let n = 0; n < 3; n++) {
       try {
         const r = await fetch(GROQ + "/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: JSON.stringify({ model, temperature: 0.1, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content: user }] }) });
@@ -29,15 +29,18 @@ async function chat(key: string, system: string, user: string) {
   }
   throw new Error("llm " + err);
 }
-async function translate(key: string, fr: string[]) {
-  const en: string[] = [];
-  for (let i = 0; i < fr.length; i += 30) {
-    const part = fr.slice(i, i + 30);
+async function translate(key: string, fr: string[], have: string[], t0: number) {
+  const en = fr.map((_, i) => have[i] || "");
+  const miss = en.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
+  for (let c = 0; c < miss.length; c += 25) {
+    if (Date.now() - t0 > 95000) break;
+    const idx = miss.slice(c, c + 25);
     try {
-      const j = await chat(key, 'Translate each French line to natural English. Reply only JSON: {"t":[...]} with exactly as many strings as lines, same order.', JSON.stringify(part));
+      const j = await chat(key, 'Translate each French line to natural English. Reply only JSON: {"t":[...]} with exactly as many strings as lines, same order.', JSON.stringify(idx.map((i) => fr[i])));
       const t = Array.isArray(j.t) ? j.t : [];
-      part.forEach((_, k) => en.push(typeof t[k] === "string" ? t[k] : ""));
-    } catch (_) { part.forEach(() => en.push("")); }
+      idx.forEach((i, k) => { if (typeof t[k] === "string" && t[k].trim()) en[i] = t[k]; });
+    } catch (_) { /* left empty; a later open finishes it */ }
+    await sleep(1500);
   }
   return en;
 }
@@ -100,15 +103,21 @@ Deno.serve(async (req) => {
       if (!j || !(j.items || []).some((x: any) => x.audio === audio)) return out({ error: "unknown_episode" }, 404);
       id = await sha(audio); kind = "podcast";
     }
+    const t0 = Date.now();
     const hit = await dbGet(id);
-    if (hit) return out({ id, segments: hit.segments, quiz: hit.quiz || [] });
-    const fr = vid ? await youtube(vid) : await whisper(key, audio);
-    if (!fr.length) return out({ error: "empty" }, 422);
-    const en = await translate(key, fr.map((x: any) => x.fr));
-    const segments = fr.map((x: any, i: number) => ({ ...x, en: en[i] || "" }));
-    const quiz = await makeQuiz(key, fr.map((x: any) => x.fr).join(" "));
-    if (en.filter(Boolean).length >= en.length * 0.9 && quiz.length) await dbPut(id, kind, segments, quiz);
-    return out({ id, segments, quiz });
+    let segs: any[] = hit ? hit.segments : [], quiz: any[] = hit ? (hit.quiz || []) : [];
+    if (!hit) {
+      const fr = vid ? await youtube(vid) : await whisper(key, audio);
+      if (!fr.length) return out({ error: "empty" }, 422);
+      segs = fr.map((x: any) => ({ ...x, en: "" }));
+    }
+    const lacking = segs.some((x: any) => !x.en), needQuiz = !quiz.length;
+    if (!hit || lacking || needQuiz) {
+      if (lacking) { const en = await translate(key, segs.map((x: any) => x.fr), segs.map((x: any) => x.en || ""), t0); segs = segs.map((x: any, i: number) => ({ ...x, en: en[i] })); }
+      if (needQuiz && Date.now() - t0 < 110000) quiz = await makeQuiz(key, segs.map((x: any) => x.fr).join(" "));
+      await dbPut(id, vid ? "video" : "podcast", segs, quiz);
+    }
+    return out({ id, segments: segs, quiz, missing: segs.filter((x: any) => !x.en).length });
   } catch (e) {
     const m = String((e as Error).message || e);
     return out({ error: /^(too_long|busy|no_captions)$/.test(m) ? m : "failed", detail: m.slice(0, 80) }, /^(too_long|no_captions)$/.test(m) ? 422 : m === "busy" ? 429 : 502);

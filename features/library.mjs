@@ -148,9 +148,10 @@ async function txFetch(ctx) {
   try {
     const r = await fetch(TXF() + u, { headers: { apikey: SBKEY, Authorization: "Bearer " + AUTH.access_token } });
     const j = await r.json().catch(() => ({}));
-    if (r.ok && j.segments && j.segments.length) { TX.segs = j.segments; TX.quiz = j.quiz || []; TX.st = "ready"; }
+    if (r.ok && j.segments && j.segments.length) { TX.segs = j.segments; TX.quiz = j.quiz || []; TX.st = "ready"; TX.missing = j.segments.filter((x) => !x.en).length; }
+    else if (TX.segs.length) { /* keep the text we already have */ }
     else { TX.st = "error"; TX.err = MSG[j.error] || MSG.failed; }
-  } catch (_) { TX.st = "error"; TX.err = "Could not reach the server. Check your internet and try again."; }
+  } catch (_) { if (!TX.segs.length) { TX.st = "error"; TX.err = "Could not reach the server. Check your internet and try again."; } }
   if (TX && TX.key === (ctx.audio || "yt:" + ctx.video)) paintTx();
 }
 export function openTx(ctx) {
@@ -165,7 +166,7 @@ function paintTx() {
   if (TX.st === "loading") h += '<div class="mu" style="padding:14px">Making the transcript and translation. The first time can take about a minute. After that it opens straight away.</div>';
   else if (TX.st === "error") h += '<div class="mu" style="padding:14px">' + E(TX.err) + '</div><div style="padding:0 14px"><button class="g" data-tx="retry">Try again</button></div>';
   else if (TX.qz) h += quizHtml();
-  else h += '<div class="mu" style="padding:6px 14px">Tap a line to jump there. Tap a word to look it up.</div>' + TX.segs.map((x, i) => '<div class="tx-l" data-tx="line" data-i="' + i + '"><div class="tx-fr">' + wrapWords(x.fr) + "</div>" + (TX.en && x.en ? '<div class="tx-en">' + E(x.en) + "</div>" : "") + "</div>").join("");
+  else h += (TX.missing ? '<div class="tx-miss">' + TX.missing + ' lines are not translated yet. <button data-tx="fill"' + (TX.busy ? " disabled" : "") + ">" + (TX.busy ? "Translating…" : "Finish translating") + "</button></div>" : "") + '<div class="mu" style="padding:6px 14px">Tap a line to jump there. Tap a word to look it up.</div>' + TX.segs.map((x, i) => '<div class="tx-l" data-tx="line" data-i="' + i + '"><div class="tx-fr">' + wrapWords(x.fr) + "</div>" + (TX.en && x.en ? '<div class="tx-en">' + E(x.en) + "</div>" : "") + "</div>").join("");
   h += '</div><div class="tx-look" id="txLook" hidden></div>';
   const top = p.querySelector("#txBody") ? p.querySelector("#txBody").scrollTop : 0;
   p.innerHTML = h; if (TX.qz) p.querySelector("#txBody").scrollTop = 0; else p.querySelector("#txBody").scrollTop = top;
@@ -205,6 +206,7 @@ function txClick(e) {
   if (!b) return; const k = b.dataset.tx;
   if (k === "x") closeTx();
   else if (k === "en") { TX.en = !TX.en; LS.set("fa_lib_en", TX.en); paintTx(); }
+  else if (k === "fill") { TX.busy = true; paintTx(); const c = TX.ctx; txFetch(c).then(() => { if (TX) { TX.busy = false; paintTx(); } }); }
   else if (k === "retry") { TX.st = "loading"; paintTx(); txFetch(TX.ctx); }
   else if (k === "lx") { TX.look = null; const sh = document.getElementById("txLook"); if (sh) sh.hidden = true; }
   else if (k === "line") txSeek(TX.segs[+b.dataset.i].s);
@@ -242,5 +244,5 @@ css.textContent = '.lb{max-width:640px;margin:0 auto;padding:12px 12px 40px}body
   '#faTx{position:fixed;left:0;right:0;top:0;bottom:0;z-index:9998;background:var(--bg,#0f1530);color:inherit;display:flex;flex-direction:column}body.lb-mini #faTx{bottom:118px}#faTx .tx-top{display:flex;gap:6px;align-items:center;padding:10px 10px 8px;border-bottom:1px solid rgba(127,127,127,.3)}#faTx .tx-top b{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#faTx .tx-top button{padding:6px 10px;border-radius:10px;font-size:12.5px;background:rgba(127,127,127,.18)!important;color:inherit!important;border:1px solid rgba(127,127,127,.35)!important;min-height:36px}#faTx .tx-top button.on{background:#2457e6!important;color:#fff!important}#faTx .tx-body{flex:1;overflow-y:auto;padding:6px 0 30px}' +
   '.tx-l{padding:9px 14px;border-left:4px solid transparent}.tx-l.cur{background:rgba(36,87,230,.2);border-left-color:#2457e6}.tx-fr{font-size:17px;line-height:1.45}.tx-en{font-size:14px;opacity:.75;margin-top:3px;line-height:1.35}.tx-w{border-radius:4px;padding:0 1px}.tx-w:active{background:rgba(255,200,0,.35)}' +
   '.tx-look{position:absolute;left:0;right:0;bottom:0;max-height:55%;overflow-y:auto;background:#1a2547;color:#fff;border-top:2px solid #2457e6;padding:8px 12px 16px;box-shadow:0 -6px 20px rgba(0,0,0,.4)}.tx-look[hidden]{display:none}.tx-lh{display:flex;justify-content:space-between;align-items:center;font-size:17px}.tx-lh button{background:rgba(255,255,255,.15)!important;color:#fff!important;border:0!important;border-radius:8px;padding:4px 10px}' +
-  '.tx-qz{padding:14px}.tx-qz h3{margin:6px 0 12px;font-size:18px}.tx-o{display:block;width:100%;text-align:left;margin:8px 0;padding:12px;border-radius:12px;background:rgba(127,127,127,.12)!important;color:inherit!important;border:1px solid rgba(127,127,127,.35)!important;font-size:15.5px}.tx-o.ok{background:#1f8f4a!important;color:#fff!important}.tx-o.bad{background:#b3342f!important;color:#fff!important}';
+  '.tx-miss{margin:8px 14px;padding:8px 10px;border-radius:10px;background:rgba(255,180,0,.16);font-size:13px}.tx-miss button{margin-left:6px;padding:4px 10px;border-radius:8px}.tx-qz{padding:14px}.tx-qz h3{margin:6px 0 12px;font-size:18px}.tx-o{display:block;width:100%;text-align:left;margin:8px 0;padding:12px;border-radius:12px;background:rgba(127,127,127,.12)!important;color:inherit!important;border:1px solid rgba(127,127,127,.35)!important;font-size:15.5px}.tx-o.ok{background:#1f8f4a!important;color:#fff!important}.tx-o.bad{background:#b3342f!important;color:#fff!important}';
 document.head.appendChild(css);
