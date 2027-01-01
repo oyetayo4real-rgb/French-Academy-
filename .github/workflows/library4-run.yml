@@ -1,0 +1,164 @@
+name: Library finish translating button
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/library4-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restyle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/academie-gemini-live
+          fetch-depth: 0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply the change (fails if any line does not match)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = "f13f9e85373bb60ecfa8907ced93bc592f016fe4" || echo "NOTE: the branch has moved on since this change was prepared"
+          base64 -d <<'UI1_PATCH_EOF' | gunzip > /tmp/ui1.patch
+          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
+          UI1_PATCH_EOF
+          git apply --check /tmp/ui1.patch
+          git apply --index /tmp/ui1.patch
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only | wc -l)" -eq 3
+
+      - name: Node checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-tutor-live.mjs
+          node scripts/check-dictionary-stage-a.mjs
+          node scripts/check-french-intelligence-parity.mjs
+          node scripts/check-section12-regressions.mjs
+          node scripts/check-french-intelligence-core.mjs
+          node scripts/check-golden-v4.mjs
+
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.56.1
+
+      - name: Install Chromium
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
+          npx playwright install --with-deps chromium
+
+      - name: Generate isolated test runtime configuration
+        env:
+          FA_SUPABASE_URL: https://ci-placeholder.supabase.co
+          FA_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
+        run: node scripts/build-runtime-config.mjs
+
+      - name: Browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          for i in $(seq 1 20); do if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          export FRENCH_ACADEMY_URL=http://127.0.0.1:4173 BASE_URL=http://127.0.0.1:4173
+          for s in check-ai-tools.browser check-ui-shell.browser check-tutor-live-engine.browser check-tutor-live.browser check-live-voice-browser check-app-hub.browser check-tutor-retry-browser check-dictionary-stage-a.browser check-french-intelligence.browser check-french-intelligence.ui-parity check-tutor-renderer check-dictionary-practice.browser check-dictionary-phrases.browser check-dictionary-pronunciation.browser check-dictionary-e1.browser check-dictionary-builtin-french.browser; do
+            echo "== $s"; node scripts/$s.mjs
+          done
+
+      - name: Commit and push to the same preview branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Library: finish translating button and resilient transcript translation'
+          git push origin HEAD:refs/heads/feat/academie-gemini-live
